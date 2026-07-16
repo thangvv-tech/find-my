@@ -1,20 +1,23 @@
 export interface LocationReport {
-    timestamp: number;
-    endAt?: number;
-    latitude: number;
-    longitude: number;
-    accuracy: number;
-    battery: 'full' | 'medium' | 'low' | 'critical';
+    id: string;
+    lat: number;
+    lon: number;
+    acc: number;
+    batteryStatus: 'full' | 'medium' | 'low' | 'critical' | null;
+    startAt: string;
+    endAt: string;
 }
 
 export interface Device {
     id: string;
     code?: string;
     name: string;
-    battery: 'full' | 'medium' | 'low' | 'critical';
-    lastSeen: number;
+    batteryStatus: 'full' | 'medium' | 'low' | 'critical' | null;
+    latestReportAt: string | null;
     icon: string;
-    latitude?: number;
-    longitude?: number;
+    latestLat?: number | null;
+    latestLon?: number | null;
+    latestAcc?: number | null;
     color?: string;
+    privateKeys?: string[];
 }

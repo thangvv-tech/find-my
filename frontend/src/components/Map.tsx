@@ -76,18 +76,18 @@ export default React.memo(function TrackerMap({
                 const currentCenter = mapRef.current.getCenter();
                 // Only jump if the map was somehow initialized far away
                 if (
-                    Math.abs(currentCenter.lng - focusedLocation.longitude) > 0.0001 ||
-                    Math.abs(currentCenter.lat - focusedLocation.latitude) > 0.0001
+                    Math.abs(currentCenter.lng - focusedLocation.lon) > 0.0001 ||
+                    Math.abs(currentCenter.lat - focusedLocation.lat) > 0.0001
                 ) {
                     mapRef.current.jumpTo({
-                        center: [focusedLocation.longitude, focusedLocation.latitude],
+                        center: [focusedLocation.lon, focusedLocation.lat],
                         zoom: 16,
                         pitch: 45,
                     });
                 }
             } else {
                 mapRef.current.flyTo({
-                    center: [focusedLocation.longitude, focusedLocation.latitude],
+                    center: [focusedLocation.lon, focusedLocation.lat],
                     zoom: 16,
                     pitch: 45,
                     duration: 1500,
@@ -116,7 +116,7 @@ export default React.memo(function TrackerMap({
         // Deduplicate adjacent points to prevent spline glitches
         const uniquePoints: number[][] = [];
         reports.forEach((r) => {
-            const pt = [r.longitude, r.latitude];
+            const pt = [r.lon, r.lat];
             const last = uniquePoints[uniquePoints.length - 1];
             if (!last || last[0] !== pt[0] || last[1] !== pt[1]) {
                 uniquePoints.push(pt);
@@ -143,18 +143,18 @@ export default React.memo(function TrackerMap({
 
     let initialViewState;
     if (isOverview) {
-        const firstDev = devices.find((d) => d.latitude !== undefined);
+        const firstDev = devices.find((d) => d.latestLat !== undefined);
         initialViewState = {
-            longitude: firstDev?.longitude ?? DEFAULT_MAP_CENTER.lng,
-            latitude: firstDev?.latitude ?? DEFAULT_MAP_CENTER.lat,
+            longitude: firstDev?.latestLon ?? DEFAULT_MAP_CENTER.lng,
+            latitude: firstDev?.latestLat ?? DEFAULT_MAP_CENTER.lat,
             zoom: 5,
             pitch: 0,
         };
     } else {
         const defaultLoc = focusedLocation || (reports && reports.length > 0 ? reports[0] : null);
         initialViewState = {
-            longitude: defaultLoc?.longitude ?? DEFAULT_MAP_CENTER.lng,
-            latitude: defaultLoc?.latitude ?? DEFAULT_MAP_CENTER.lat,
+            longitude: defaultLoc?.lon ?? DEFAULT_MAP_CENTER.lng,
+            latitude: defaultLoc?.lat ?? DEFAULT_MAP_CENTER.lat,
             zoom: defaultLoc ? 16 : 14,
             pitch: defaultLoc ? 45 : 0,
         };
@@ -228,27 +228,27 @@ export default React.memo(function TrackerMap({
 
                 const groups: Device[][] = [];
                 devices
-                    .filter((d) => d.latitude != null && d.longitude != null)
+                    .filter((d) => d.latestLat != null && d.latestLon != null)
                     .forEach(dev => {
                         const group = groups.find(g => 
-                            Math.abs(g[0].latitude! - dev.latitude!) < threshold && 
-                            Math.abs(g[0].longitude! - dev.longitude!) < threshold
+                            Math.abs(g[0].latestLat! - dev.latestLat!) < threshold && 
+                            Math.abs(g[0].latestLon! - dev.latestLon!) < threshold
                         );
                         if (group) group.push(dev);
                         else groups.push([dev]);
                     });
 
                 return groups.map((group, groupIdx) => {
-                    const centerLat = group.reduce((sum, d) => sum + d.latitude!, 0) / group.length;
-                    const centerLon = group.reduce((sum, d) => sum + d.longitude!, 0) / group.length;
+                    const centerLat = group.reduce((sum, d) => sum + d.latestLat!, 0) / group.length;
+                    const centerLon = group.reduce((sum, d) => sum + d.latestLon!, 0) / group.length;
 
                     if (group.length === 1) {
                         const dev = group[0];
                         return (
                             <Marker
                                 key={dev.id}
-                                longitude={dev.longitude!}
-                                latitude={dev.latitude!}
+                                longitude={dev.latestLon!}
+                                latitude={dev.latestLat!}
                                 anchor="bottom"
                                 style={{ zIndex: 10 + groupIdx }}
                                 onClick={(e) => {
@@ -281,17 +281,22 @@ export default React.memo(function TrackerMap({
                                         }}
                                     />
                                     <div className="absolute bottom-full mb-2 hidden group-hover/marker:block w-max bg-paper border border-rule rounded-lg shadow-xl shadow-black/10 dark:shadow-black/50 z-[100] overflow-hidden">
-                                        <div className="px-3 py-2 bg-muted border-b border-rule font-medium text-sm text-ink">
-                                            {dev.name}
+                                        <div className="px-3 py-2 bg-muted border-b border-rule flex items-center justify-between gap-3">
+                                            <span className="font-medium text-sm text-ink">{dev.name}</span>
+                                            <span className="font-mono bg-paper px-1.5 py-0.5 border border-rule rounded text-[10px] text-ink">
+                                                {dev.code || dev.id.split('-').pop()}
+                                            </span>
                                         </div>
                                         <div className="px-3 py-2 flex flex-col gap-1 text-xs text-muted-foreground">
-                                            <div className="font-mono bg-muted px-1.5 py-0.5 border border-rule rounded text-[10px] break-all text-ink">
-                                                {dev.code || dev.id.split('-').pop()}
+                                            <div className="flex items-center gap-3">
+                                                <div className={`flex items-center gap-1 font-mono ${getBatteryColor(dev.batteryStatus || 'full')}`}>
+                                                    {getBatteryIcon(dev.batteryStatus || 'full', { size: 14 })}
+                                                </div>
+                                                {typeof dev.latestAcc === 'number' && (
+                                                    <span className="font-mono text-[11px]">±{Math.round(dev.latestAcc)}m</span>
+                                                )}
                                             </div>
-                                            <div className={`flex items-center gap-1 font-mono ${getBatteryColor(dev.battery)}`}>
-                                                {getBatteryIcon(dev.battery, { size: 14 })}
-                                            </div>
-                                            <span className="font-mono">Last seen: {dev.lastSeen ? dayjs(dev.lastSeen).format('HH:mm:ss DD/MM') : 'Unknown'}</span>
+                                            <span className="font-mono">Last seen: {dev.latestReportAt ? dayjs(dev.latestReportAt).format('HH:mm:ss DD/MM') : 'Unknown'}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -343,13 +348,13 @@ export default React.memo(function TrackerMap({
                 reports.map((report, index) => {
                     const isLatest = index === 0;
                     const isFocused =
-                        focusedLocation && focusedLocation.timestamp === report.timestamp;
+                        focusedLocation && focusedLocation.startAt === report.startAt;
 
                     return (
                         <Marker
                             key={index}
-                            longitude={report.longitude}
-                            latitude={report.latitude}
+                            longitude={report.lon}
+                            latitude={report.lat}
                             anchor="bottom"
                             style={{ zIndex: isFocused || isLatest ? 30 : index }}
                             onClick={(e) => {
@@ -388,16 +393,16 @@ export default React.memo(function TrackerMap({
                                 {/* Tooltip on hover */}
                                 <div className="absolute bottom-full mb-2 hidden group-hover:block w-max min-w-[130px] bg-paper border border-rule text-xs p-2 rounded-lg shadow-xl shadow-black/10 dark:shadow-black/50 z-50 text-ink">
                                     <div className="font-semibold text-ink border-b border-rule pb-1.5 mb-1.5 flex items-center justify-between gap-3">
-                                        <span className="font-mono">±{Math.round(report.accuracy)}m</span>
-                                        <span className={`flex items-center gap-1 font-mono ${getBatteryColor(report.battery)}`}>
-                                            {getBatteryIcon(report.battery, { size: 12 })}
+                                        <span className="font-mono">±{Math.round(report.acc)}m</span>
+                                        <span className={`flex items-center gap-1 font-mono ${getBatteryColor(report.batteryStatus || 'full')}`}>
+                                            {getBatteryIcon(report.batteryStatus || 'full', { size: 12 })}
                                         </span>
                                     </div>
                                     
                                     <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11px]">
                                         <span className="text-muted-foreground">Start</span>
                                         <span className="text-ink font-mono">
-                                            {dayjs(report.timestamp).format('DD/MM/YYYY HH:mm:ss')}
+                                            {dayjs(report.startAt).format('DD/MM/YYYY HH:mm:ss')}
                                         </span>
                                         
                                         {!isLatest && report.endAt && (
@@ -409,7 +414,7 @@ export default React.memo(function TrackerMap({
                                                 <span className="text-muted-foreground">Dur.</span>
                                                 <span className="text-ink font-mono">
                                                     {(() => {
-                                                        const diff = dayjs(report.endAt).diff(report.timestamp, 'minute');
+                                                        const diff = dayjs(report.endAt).diff(report.startAt, 'minute');
                                                         return diff < 60 ? `${diff}m` : `${Math.floor(diff / 60)}h ${diff % 60}m`;
                                                     })()}
                                                 </span>

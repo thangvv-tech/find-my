@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
+import dayjs from 'dayjs';
 import axios from 'axios';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { ChevronRight, X } from 'lucide-react';
@@ -81,17 +82,18 @@ function DashboardContent() {
             
             // Map backend entity format to frontend format (handle paginated response)
             const devicesList = resData.data || resData;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const mappedDevices: Device[] = devicesList.map((d: any) => ({
                 id: d.id,
                 code: d.code,
                 name: d.name,
-                battery: (d.batteryStatus ?? 'full') as 'full' | 'medium' | 'low' | 'critical',
-                lastSeen: d.latestReportAt ? new Date(d.latestReportAt).getTime() : Date.now(),
+                batteryStatus: d.batteryStatus,
+                latestReportAt: d.latestReportAt,
                 icon: d.icon || 'tag',
                 color: d.color || THEME.colors.deviceDefault,
-                latitude: d.latestLat,
-                longitude: d.latestLon
+                latestLat: d.latestLat,
+                latestLon: d.latestLon,
+                latestAcc: d.latestAcc,
+                privateKeys: d.privateKeys
             }));
 
             setDevices(mappedDevices);
@@ -120,15 +122,17 @@ function DashboardContent() {
             
             // Handle paginated response
             const reportsList = resData.data || resData;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const mappedReports = reportsList.map((r: any) => ({
-                timestamp: new Date(r.startAt || r.createdAt).getTime(),
-                endAt: r.endAt ? new Date(r.endAt).getTime() : undefined,
-                latitude: r.lat,
-                longitude: r.lon,
-                accuracy: r.acc,
-                battery: (r.batteryStatus ?? 'full') as 'full' | 'medium' | 'low' | 'critical',
+            const mappedReports: LocationReport[] = reportsList.map((r: any) => ({
+                id: r.id,
+                lat: r.lat,
+                lon: r.lon,
+                acc: r.acc,
+                batteryStatus: r.batteryStatus,
+                startAt: r.startAt,
+                endAt: r.endAt
             }));
+
+            mappedReports.sort((a, b) => dayjs(b.startAt).valueOf() - dayjs(a.startAt).valueOf());
 
             setReports(mappedReports);
             if (mappedReports.length > 0) {
@@ -162,7 +166,8 @@ function DashboardContent() {
             setOverrideDeviceId(deviceId);
             const params = new URLSearchParams(searchParams.toString());
             params.set('id', deviceId);
-            router.push(`${pathname}?${params.toString()}`);
+            const newUrl = `${pathname}?${params.toString()}`;
+            window.history.pushState(null, '', newUrl);
             if (typeof window !== 'undefined' && window.innerWidth < 768) {
                 setIsSidebarOpen(false);
             }
@@ -180,7 +185,8 @@ function DashboardContent() {
             if (battery !== 'all') params.set('battery', battery);
             else params.delete('battery');
             params.delete('id');
-            router.push(`${pathname}?${params.toString()}`);
+            const newUrl = `${pathname}?${params.toString()}`;
+            window.history.pushState(null, '', newUrl);
         },
         [searchParams, router, pathname],
     );
@@ -211,7 +217,7 @@ function DashboardContent() {
                 const res = await axios.post(`${API_URL}/devices`, createPayload);
                 const newDevice: Device = {
                     ...res.data,
-                    lastSeen: res.data.latestReportAt ? new Date(res.data.latestReportAt).getTime() : Date.now(),
+                    lastSeen: res.data.latestReportAt ? dayjs(res.data.latestReportAt).valueOf() : dayjs().valueOf(),
                 };
 
                 setDevices((prev) => [newDevice, ...prev]);
@@ -234,8 +240,8 @@ function DashboardContent() {
         const queryString = params.toString();
         const newUrl = queryString ? `${pathname}?${queryString}` : pathname;
         
-        router.push(newUrl, { scroll: false });
-    }, [searchParams, router, pathname]);
+        window.history.pushState(null, '', newUrl);
+    }, [searchParams, pathname]);
 
     const handleDeviceSave = React.useCallback(async (deviceId: string, data: Partial<Device>) => {
         try {
@@ -291,15 +297,15 @@ function DashboardContent() {
     // Compute overview reports for the map when no specific device is selected
     const overviewReports: LocationReport[] = React.useMemo(() => {
         if (selectedDeviceId) return [];
-        return devices
-            .filter((d) => d.latitude !== undefined && d.longitude !== undefined)
-            .map((d) => ({
-                timestamp: d.lastSeen,
-                latitude: d.latitude!,
-                longitude: d.longitude!,
-                accuracy: 50, // mock accuracy for overview
-                battery: d.battery,
-            }));
+        return devices.map(d => ({
+            id: `overview-${d.id}`,
+            lat: d.latestLat || 0,
+            lon: d.latestLon || 0,
+            acc: d.latestAcc || 50,
+            batteryStatus: d.batteryStatus,
+            startAt: d.latestReportAt || dayjs().toISOString(),
+            endAt: d.latestReportAt || dayjs().toISOString()
+        }));
     }, [devices, selectedDeviceId]);
 
     const displayReports = selectedDeviceId ? reports : overviewReports;
@@ -440,12 +446,14 @@ function DashboardContent() {
                         id: created.id,
                         code: created.code,
                         name: created.name,
-                        battery: (created.batteryStatus ?? 'full') as 'full' | 'medium' | 'low' | 'critical',
-                        lastSeen: created.latestReportAt ? new Date(created.latestReportAt).getTime() : Date.now(),
+                        batteryStatus: created.batteryStatus,
+                        latestReportAt: created.latestReportAt,
                         icon: created.icon || 'tag',
                         color: created.color || THEME.colors.deviceDefault,
-                        latitude: created.latestLat,
-                        longitude: created.latestLon,
+                        latestLat: created.latestLat,
+                        latestLon: created.latestLon,
+                        latestAcc: created.latestAcc,
+                        privateKeys: created.privateKeys
                     };
                     setDevices((prev) => [newDevice, ...prev]);
 

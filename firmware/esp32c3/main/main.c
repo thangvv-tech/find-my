@@ -18,7 +18,7 @@
 
 /* ADC pin for LiPo voltage (GPIO3 = ADC1_CH3 on ESP32-C3).
  * Wire a 100k/100k voltage divider between VBAT and GND, tap to this pin.
- * When no divider is present the pin floats — USB detection takes over. */
+ * When no divider is present the pin floats — spread check detects this. */
 #define BAT_ADC_CHANNEL ADC_CHANNEL_3   /* GPIO3 */
 #define BAT_ADC_UNIT    ADC_UNIT_1
 
@@ -67,10 +67,9 @@ static SemaphoreHandle_t s_adv_started;
  * Battery status for the OF status byte (2 highest bits):
  *   0 = Full/OK   1 = Medium   2 = Low   3 = Critical
  *
- * If ADC reads below BAT_MV_LOW the voltage divider is not connected,
- * meaning the device must be running on USB — report Full (0).
- * When LiPo is wired in, the divider keeps the ADC above BAT_MV_LOW
- * even at minimum charge, so the real measurement is used.
+ * Spread check: 16 ADC samples, spread = max - min.
+ * Floating GPIO3 picks up board noise → high spread → report Full (USB).
+ * Real voltage divider is stable DC → low spread → map voltage to level.
  */
 static uint8_t read_battery_status(void)
 {

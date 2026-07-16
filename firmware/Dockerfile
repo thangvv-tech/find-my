@@ -1,2 +1,2 @@
 FROM espressif/idf:v5.4
-WORKDIR /project
+WORKDIR /firmware

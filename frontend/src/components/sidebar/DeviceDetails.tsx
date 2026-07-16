@@ -81,8 +81,8 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                 {device.name}
                             </h2>
                             <div className="flex flex-col gap-1 text-xs text-muted-foreground mt-1.5">
-                                <span className={`flex items-center gap-1 font-mono ${getBatteryColor(device.battery)}`}>
-                                    {getBatteryIcon(device.battery, { size: 12 })}
+                                <span className={`flex items-center gap-1 font-mono ${getBatteryColor(device.batteryStatus || 'full')}`}>
+                                    {getBatteryIcon(device.batteryStatus || 'full', { size: 12 })}
                                 </span>
                                 <span className="break-all font-mono bg-paper px-1.5 py-0.5 rounded text-accent w-max border border-rule">
                                     {device.code || device.id.split('-').pop()}
@@ -93,7 +93,7 @@ export const DeviceDetails = React.memo(function DeviceDetails({
 
                     <div className="flex flex-wrap items-center justify-between border-t border-rule pt-3 mt-1 gap-x-2 gap-y-3">
                         <div className="text-[11px] text-muted-foreground whitespace-nowrap font-mono">
-                            Last seen: {device.lastSeen ? dayjs(device.lastSeen).format('HH:mm:ss DD/MM/YYYY') : 'No data'}
+                            Last seen: {device.latestReportAt ? dayjs(device.latestReportAt).format('HH:mm:ss DD/MM/YYYY') : 'No data'}
                         </div>
                         <div className="flex flex-nowrap gap-0.5">
                             {reports.length > 0 && (
@@ -103,7 +103,7 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                     onClick={() => {
                                         const r = reports[0];
                                         window.open(
-                                            `https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}`,
+                                            `https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lon}`,
                                             '_blank',
                                         );
                                     }}
@@ -184,7 +184,7 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                             </div>
                         ) : (
                             reports.map((r, i) => {
-                                const isFocused = focusedLocation?.timestamp === r.timestamp;
+                                const isFocused = focusedLocation && focusedLocation.startAt === r.startAt;
                                 return (
                                     <div
                                         key={i}
@@ -226,10 +226,10 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                                 <span
                                                     className={`text-sm font-medium ${isFocused ? 'text-accent' : 'text-ink'}`}
                                                 >
-                                                    {dayjs(r.timestamp).format('HH:mm:ss')}
+                                                    {dayjs(r.startAt).format('HH:mm:ss')}
                                                 </span>
                                                 <span className="text-xs text-muted-foreground">
-                                                    {dayjs(r.timestamp).format('DD/MM/YYYY')}
+                                                    {dayjs(r.startAt).format('DD/MM/YYYY')}
                                                 </span>
                                             </div>
                                             <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
@@ -238,15 +238,15 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                                     title="Accuracy"
                                                 >
                                                     <Crosshair size={12} /> ±
-                                                    {Math.round(r.accuracy)}m
+                                                    {Math.round(r.acc)}m
                                                 </span>
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    className="h-5 w-5 text-muted-foreground hover:text-ink rounded border border-transparent hover:border-rule bg-muted"
+                                                    className="h-5 w-5 text-muted-foreground hover:text-ink hover:!bg-transparent"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        handleCopy(i.toString(), `${r.latitude}, ${r.longitude}`);
+                                                        handleCopy(i.toString(), `${r.lat}, ${r.lon}`);
                                                     }}
                                                     title="Copy coordinates"
                                                 >

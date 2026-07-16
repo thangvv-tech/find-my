@@ -232,14 +232,15 @@ export const DeviceList = React.memo(function DeviceList({
                                                 {dev.code || dev.id.split('-').pop()}
                                             </span>
                                             <span className="text-xs text-muted-foreground mt-0.5 font-mono">
-                                                seen {dev.lastSeen ? dayjs(dev.lastSeen).format('HH:mm - DD/MM') : 'n/a'}
+                                                {dev.latestReportAt ? `seen ${dayjs(dev.latestReportAt).format('HH:mm - DD/MM')}` : 'no data'}
+                                                {typeof dev.latestAcc === 'number' && ` · ±${Math.round(dev.latestAcc)}m`}
                                             </span>
                                         </div>
                                         <div className="flex flex-col items-end gap-1">
                                             <div
-                                                className={`flex items-center gap-1 text-xs font-medium ${getBatteryColor(dev.battery)}`}
+                                                className={`flex items-center gap-1 text-xs font-medium ${getBatteryColor(dev.batteryStatus || 'full')}`}
                                             >
-                                                {getBatteryIcon(dev.battery, { size: 14 })}
+                                                {getBatteryIcon(dev.batteryStatus || 'full', { size: 14 })}
                                             </div>
                                         </div>
                                     </div>

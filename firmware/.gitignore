@@ -1,12 +1,16 @@
-# ESP-IDF build artifacts
-build/
+# ESP-IDF build artifacts (per-target)
+esp32c3/build/
+esp32/build/
 
 # Generated sdkconfig (derived from sdkconfig.defaults)
-sdkconfig
-sdkconfig.old
+esp32c3/sdkconfig
+esp32c3/sdkconfig.old
+esp32/sdkconfig
+esp32/sdkconfig.old
 
 # Dependencies managed by IDF component manager
-managed_components/
+esp32c3/managed_components/
+esp32/managed_components/
 
 # macOS
 .DS_Store
