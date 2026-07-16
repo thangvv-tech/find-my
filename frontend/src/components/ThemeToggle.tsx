@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 
 export function ThemeToggle() {
     const { theme, setTheme } = useTheme();
-    const [mounted, setMounted] = React.useState(false);
-
-    React.useEffect(() => {
-        setMounted(true);
-    }, []);
+    // Using useSyncExternalStore to avoid hydration mismatch and avoid set-state-in-effect warning
+    const mounted = React.useSyncExternalStore(
+        () => () => {},
+        () => true,
+        () => false
+    );
 
     if (!mounted) return <Button variant="ghost" size="icon" className="w-9 h-9 opacity-0" />;
 

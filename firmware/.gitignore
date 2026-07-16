@@ -3,6 +3,7 @@ build/
 
 # Generated sdkconfig (derived from sdkconfig.defaults)
 sdkconfig
+sdkconfig.old
 
 # Dependencies managed by IDF component manager
 managed_components/

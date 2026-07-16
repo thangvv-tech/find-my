@@ -84,11 +84,9 @@ export class LocationReport {
         const accuracy = decryptedData.readUInt8(8);
         const status = decryptedData.readUInt8(9);
 
-        let batteryLevel: number | undefined;
         // Macless Haystack encodes battery status in the highest 2 bits of the status byte
-        if (status > 0) {
-            batteryLevel = status >> 6;
-        }
+        // 0=Full, 1=Medium, 2=Low, 3=Critical — status=0 is valid (Full), not "absent"
+        const batteryLevel = status >> 6;
 
         return new LocationReport(
             latInt / 10000000.0,

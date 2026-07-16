@@ -4,14 +4,14 @@ export interface LocationReport {
     latitude: number;
     longitude: number;
     accuracy: number;
-    battery: number | string;
+    battery: 'full' | 'medium' | 'low' | 'critical';
 }
 
 export interface Device {
     id: string;
     code?: string;
     name: string;
-    battery: number | string;
+    battery: 'full' | 'medium' | 'low' | 'critical';
     lastSeen: number;
     icon: string;
     latitude?: number;

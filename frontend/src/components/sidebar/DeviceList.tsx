@@ -162,10 +162,10 @@ export const DeviceList = React.memo(function DeviceList({
                         className="flex-1 bg-muted border border-rule rounded-md py-1.5 px-3 text-xs text-ink focus:outline-none focus:border-accent focus:bg-paper transition-colors appearance-none cursor-pointer"
                     >
                         <option value="all">All Battery</option>
-                        <option value="high">High (&gt;80%)</option>
-                        <option value="medium">Medium (41-80%)</option>
-                        <option value="low">Low (16-40%)</option>
-                        <option value="critical">Critical (&le;15%)</option>
+                        <option value="full">Full</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                        <option value="critical">Critical</option>
                     </select>
                 </div>
             </div>
@@ -239,7 +239,6 @@ export const DeviceList = React.memo(function DeviceList({
                                             <div
                                                 className={`flex items-center gap-1 text-xs font-medium ${getBatteryColor(dev.battery)}`}
                                             >
-                                                <span>{dev.battery}</span>{' '}
                                                 {getBatteryIcon(dev.battery, { size: 14 })}
                                             </div>
                                         </div>

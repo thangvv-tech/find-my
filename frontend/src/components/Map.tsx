@@ -290,7 +290,6 @@ export default React.memo(function TrackerMap({
                                             </div>
                                             <div className={`flex items-center gap-1 font-mono ${getBatteryColor(dev.battery)}`}>
                                                 {getBatteryIcon(dev.battery, { size: 14 })}
-                                                <span>{dev.battery}</span>
                                             </div>
                                             <span className="font-mono">Last seen: {dev.lastSeen ? dayjs(dev.lastSeen).format('HH:mm:ss DD/MM') : 'Unknown'}</span>
                                         </div>
@@ -369,15 +368,11 @@ export default React.memo(function TrackerMap({
                                         />
                                     )}
                                     <div
-                                        className={`relative p-2 rounded-full shadow-lg flex items-center justify-center transition-all ${!isFocused && !isLatest ? 'bg-accent text-accent-ink border-[1.5px] border-paper shadow-black/20' : 'text-white'}`}
-                                        style={
-                                            isFocused || isLatest
-                                                ? {
-                                                      backgroundColor: activeColor,
-                                                      boxShadow: `0 0 15px ${activeColor}80`,
-                                                  }
-                                                : {}
-                                        }
+                                        className={`relative p-2 rounded-full shadow-lg flex items-center justify-center transition-all text-white ${!isFocused && !isLatest ? 'border-[1.5px] border-paper shadow-black/20' : ''}`}
+                                        style={{
+                                            backgroundColor: activeColor,
+                                            boxShadow: isFocused || isLatest ? `0 0 15px ${activeColor}80` : undefined,
+                                        }}
                                     >
                                         {isFocused || isLatest
                                             ? getIcon(activeIcon, { size: 20 })
@@ -385,12 +380,9 @@ export default React.memo(function TrackerMap({
                                     </div>
                                 </div>
 
-                                {/* Downward Caret */}
                                 <div
-                                    className={`w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] z-0 -mt-[1px] ${!isFocused && !isLatest ? 'border-t-accent drop-shadow-sm' : ''}`}
-                                    style={
-                                        isFocused || isLatest ? { borderTopColor: activeColor } : {}
-                                    }
+                                    className={`w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] z-0 -mt-[1px] ${!isFocused && !isLatest ? 'drop-shadow-sm' : ''}`}
+                                    style={{ borderTopColor: activeColor }}
                                 />
 
                                 {/* Tooltip on hover */}
@@ -398,7 +390,7 @@ export default React.memo(function TrackerMap({
                                     <div className="font-semibold text-ink border-b border-rule pb-1.5 mb-1.5 flex items-center justify-between gap-3">
                                         <span className="font-mono">±{Math.round(report.accuracy)}m</span>
                                         <span className={`flex items-center gap-1 font-mono ${getBatteryColor(report.battery)}`}>
-                                            {getBatteryIcon(report.battery, { size: 12 })} {report.battery}
+                                            {getBatteryIcon(report.battery, { size: 12 })}
                                         </span>
                                     </div>
                                     

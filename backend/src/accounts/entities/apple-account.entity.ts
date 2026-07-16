@@ -1,10 +1,5 @@
 import { v7 as uuidv7 } from 'uuid';
-import {
-  Entity,
-  PrimaryColumn,
-  Column,
-  BeforeInsert,
-} from 'typeorm';
+import { Entity, PrimaryColumn, Column, BeforeInsert } from 'typeorm';
 
 @Entity('apple_accounts')
 export class AppleAccount {

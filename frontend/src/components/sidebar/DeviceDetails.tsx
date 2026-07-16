@@ -83,7 +83,6 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                             <div className="flex flex-col gap-1 text-xs text-muted-foreground mt-1.5">
                                 <span className={`flex items-center gap-1 font-mono ${getBatteryColor(device.battery)}`}>
                                     {getBatteryIcon(device.battery, { size: 12 })}
-                                    {device.battery}
                                 </span>
                                 <span className="break-all font-mono bg-paper px-1.5 py-0.5 rounded text-accent w-max border border-rule">
                                     {device.code || device.id.split('-').pop()}

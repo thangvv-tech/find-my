@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { InjectRedis } from '@nestjs-modules/ioredis';
@@ -38,8 +38,12 @@ export class ReportsProcessor extends WorkerHost {
     if (!deviceIds || !deviceIds.length) return;
 
     // 1. Tìm account đang rảnh rỗi (idle) nhất
-    const accountEntity = await this.accountRepo.createQueryBuilder('acc')
-      .where('acc.isActive = :active AND acc.isSyncing = :syncing', { active: true, syncing: false })
+    const accountEntity = await this.accountRepo
+      .createQueryBuilder('acc')
+      .where('acc.isActive = :active AND acc.isSyncing = :syncing', {
+        active: true,
+        syncing: false,
+      })
       .orderBy('acc.lastSyncedAt', 'ASC', 'NULLS FIRST')
       .getOne();
 
@@ -51,16 +55,20 @@ export class ReportsProcessor extends WorkerHost {
     // 2. Lock account bằng update DB để tránh race condition
     const updateResult = await this.accountRepo.update(
       { id: accountEntity.id, isSyncing: false },
-      { isSyncing: true }
+      { isSyncing: true },
     );
 
     if (updateResult.affected === 0) {
-      this.logger.warn(`Account ${accountEntity.id} grabbed by another worker.`);
+      this.logger.warn(
+        `Account ${accountEntity.id} grabbed by another worker.`,
+      );
       throw new Error('Account grabbed by another worker');
     }
 
     try {
-      this.logger.log(`Using account ${accountEntity.id} to sync ${deviceIds.length} devices.`);
+      this.logger.log(
+        `Using account ${accountEntity.id} to sync ${deviceIds.length} devices.`,
+      );
 
       if (!accountEntity.session) {
         throw new Error('Account missing session state');
@@ -68,7 +76,7 @@ export class ReportsProcessor extends WorkerHost {
 
       // 3. Load devices
       const devices = await this.deviceRepo.find({
-        where: { id: In(deviceIds) },
+        where: { id: In(deviceIds as string[]) },
       });
 
       // Initialize find-my AppleAccount from saved session state
@@ -103,8 +111,13 @@ export class ReportsProcessor extends WorkerHost {
             lat: r.latitude,
             lon: r.longitude,
             acc: r.accuracy,
-            batteryStatus: ((r as any).batteryLevel?.toString() ||
-              'Unknown') as BatteryStatus,
+            batteryStatus:
+              [
+                BatteryStatus.FULL,
+                BatteryStatus.MEDIUM,
+                BatteryStatus.LOW,
+                BatteryStatus.CRITICAL,
+              ][(r as any).batteryLevel ?? 0] ?? BatteryStatus.FULL,
           }));
           await this.smootherService.processMicroBatch(
             device.id,
@@ -113,7 +126,9 @@ export class ReportsProcessor extends WorkerHost {
         }
       }
 
-      this.logger.log(`Successfully synced reports for account: ${accountEntity.id}`);
+      this.logger.log(
+        `Successfully synced reports for account: ${accountEntity.id}`,
+      );
       return { status: 'success' };
     } catch (error: any) {
       this.logger.error(`Error syncing reports: ${error.message}`);
@@ -122,7 +137,7 @@ export class ReportsProcessor extends WorkerHost {
       // Release Account Lock
       await this.accountRepo.update(
         { id: accountEntity.id },
-        { isSyncing: false, lastSyncedAt: new Date() }
+        { isSyncing: false, lastSyncedAt: new Date() },
       );
     }
   }

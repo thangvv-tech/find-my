@@ -13,8 +13,8 @@ export function SerialMonitorModal({ open, onOpenChange }: { open: boolean, onOp
     const [logText, setLogText] = useState("");
     const [isConnected, setIsConnected] = useState(false);
     const [copied, setCopied] = useState(false);
-    const portRef = useRef<any>(null);
-    const readerRef = useRef<any>(null);
+    const portRef = useRef<SerialPort | null>(null);
+    const readerRef = useRef<ReadableStreamDefaultReader<string> | null>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -49,8 +49,9 @@ export function SerialMonitorModal({ open, onOpenChange }: { open: boolean, onOp
                     }
                 }
             }
-        } catch (e: any) {
-            setLogText(prev => prev + `\nError: ${e.message}\n`);
+        } catch (e) {
+            const errorMessage = e instanceof Error ? e.message : 'Unknown error';
+            setLogText(prev => prev + `\nError: ${errorMessage}\n`);
             setIsConnected(false);
         }
     };

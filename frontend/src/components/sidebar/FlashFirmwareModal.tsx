@@ -90,9 +90,10 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
             );
 
             setSuccess(true);
-        } catch (err: any) {
-            setError(err.message || 'Unknown error occurred');
-            setLogs(prev => [...prev, `ERROR: ${err.message}`]);
+        } catch (err) {
+            const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
+            setError(errorMessage);
+            setLogs(prev => [...prev, `ERROR: ${errorMessage}`]);
         } finally {
             setIsFlashing(false);
         }

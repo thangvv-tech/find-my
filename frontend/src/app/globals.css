@@ -133,6 +133,9 @@
 }
 
 .btn--technical {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     background: var(--accent); 
     color: var(--accent-ink);
     border-radius: 6px;

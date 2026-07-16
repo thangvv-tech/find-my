@@ -12,6 +12,21 @@
 #include "esp_bt_main.h"
 #include "esp_sleep.h"
 #include "esp_random.h"
+#include "esp_adc/adc_oneshot.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+
+/* ADC pin for LiPo voltage (GPIO3 = ADC1_CH3 on ESP32-C3).
+ * Wire a 100k/100k voltage divider between VBAT and GND, tap to this pin.
+ * When no divider is present the pin floats — USB detection takes over. */
+#define BAT_ADC_CHANNEL ADC_CHANNEL_3   /* GPIO3 */
+#define BAT_ADC_UNIT    ADC_UNIT_1
+
+/* LiPo 4.2V/3.0V mapped through /2 divider → mV seen by ADC */
+#define BAT_MV_FULL     2050  /* ~4.1V */
+#define BAT_MV_MEDIUM   1800  /* ~3.6V */
+#define BAT_MV_LOW      1575  /* ~3.15V */
+/* below BAT_MV_LOW → Critical (3) */
 
 /* Advertise for this long each cycle */
 #define ADV_DURATION_MS 2000
@@ -47,6 +62,91 @@ static esp_ble_adv_params_t adv_params = {
 };
 
 static SemaphoreHandle_t s_adv_started;
+
+/*
+ * Battery status for the OF status byte (2 highest bits):
+ *   0 = Full/OK   1 = Medium   2 = Low   3 = Critical
+ *
+ * If ADC reads below BAT_MV_LOW the voltage divider is not connected,
+ * meaning the device must be running on USB — report Full (0).
+ * When LiPo is wired in, the divider keeps the ADC above BAT_MV_LOW
+ * even at minimum charge, so the real measurement is used.
+ */
+static uint8_t read_battery_status(void)
+{
+    adc_oneshot_unit_handle_t adc_handle;
+    adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = BAT_ADC_UNIT };
+    if (adc_oneshot_new_unit(&unit_cfg, &adc_handle) != ESP_OK)
+        goto no_adc;
+
+    adc_oneshot_chan_cfg_t chan_cfg = {
+        .atten    = ADC_ATTEN_DB_12,   /* 0–3.3 V input range */
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    if (adc_oneshot_config_channel(adc_handle, BAT_ADC_CHANNEL, &chan_cfg) != ESP_OK) {
+        adc_oneshot_del_unit(adc_handle);
+        goto no_adc;
+    }
+
+    /* Try hardware calibration (curve-fit preferred, falls back to line-fit) */
+    adc_cali_handle_t cali = NULL;
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_curve_fitting_config_t cf = {
+        .unit_id  = BAT_ADC_UNIT,
+        .chan     = BAT_ADC_CHANNEL,
+        .atten    = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    adc_cali_create_scheme_curve_fitting(&cf, &cali);
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+    adc_cali_line_fitting_config_t lf = {
+        .unit_id  = BAT_ADC_UNIT,
+        .atten    = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    adc_cali_create_scheme_line_fitting(&lf, &cali);
+#endif
+
+    /* Collect 16 samples, track min and max alongside sum.
+     * Floating GPIO3 picks up board coupling noise → wide spread (200–800 mV).
+     * A real voltage divider driven by LiPo is stable     → tight spread (<80 mV).
+     * Using spread as the "circuit present" discriminator is robust across
+     * all supply voltages and does not depend on any voltage threshold. */
+    int sum = 0, mn = 9999, mx = 0;
+    for (int i = 0; i < 16; i++) {
+        int raw = 0;
+        adc_oneshot_read(adc_handle, BAT_ADC_CHANNEL, &raw);
+        int mv = 0;
+        if (cali) adc_cali_raw_to_voltage(cali, raw, &mv);
+        else mv = raw * 3300 / 4095;
+        sum += mv;
+        if (mv < mn) mn = mv;
+        if (mv > mx) mx = mv;
+    }
+    int mv_avg = sum / 16;
+    int spread = mx - mn;
+
+    if (cali) {
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+        adc_cali_delete_scheme_curve_fitting(cali);
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+        adc_cali_delete_scheme_line_fitting(cali);
+#endif
+    }
+    adc_oneshot_del_unit(adc_handle);
+
+    /* High spread → floating pin → no LiPo circuit → USB power → Full */
+    if (spread > 150)
+        return 0;
+
+    if (mv_avg >= BAT_MV_FULL)   return 0;
+    if (mv_avg >= BAT_MV_MEDIUM) return 1;
+    if (mv_avg >= BAT_MV_LOW)    return 2;
+    return 3;
+
+no_adc:
+    return 0;  /* ADC init/config failed → USB power assumed → Full */
+}
 
 static void gap_cb(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param)
 {
@@ -117,6 +217,7 @@ void app_main(void)
     /* Fill payload */
     memcpy(&adv_data[7], &public_key[6], 22);
     adv_data[29] = public_key[0] >> 6;
+    adv_data[6]  = read_battery_status() << 6;
 
     ESP_ERROR_CHECK(esp_ble_gap_set_rand_addr(rnd_addr));
     ESP_ERROR_CHECK(esp_ble_gap_config_adv_data_raw(adv_data, sizeof(adv_data)));

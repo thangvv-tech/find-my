@@ -4,18 +4,15 @@ import {
   PrimaryColumn,
   Column,
   BeforeInsert,
-  ManyToOne,
-  JoinColumn,
   OneToMany,
 } from 'typeorm';
 import { LocationHistory } from '../../location/entities/location-history.entity';
 
 export enum BatteryStatus {
-  UNKNOWN = 'Unknown',
-  LOW = '15',
-  MEDIUM = '50',
-  HIGH = '80',
-  FULL = '100',
+  FULL = 'full',
+  MEDIUM = 'medium',
+  LOW = 'low',
+  CRITICAL = 'critical',
 }
 
 @Entity('devices')

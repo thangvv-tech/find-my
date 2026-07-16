@@ -1,5 +1,13 @@
 import { ESPLoader, Transport } from 'esptool-js';
 
+// Type definitions for untyped esptool-js module
+type IESPLoader = {
+    main(): Promise<void>;
+    chip?: { CHIP_NAME?: string };
+    IS_STUB?: boolean;
+    writeFlash(options: Record<string, unknown>): Promise<void>;
+    after(action: string): Promise<void>;
+};
 export interface FlashParams {
     flashSize: string;
     flashMode: string;
@@ -7,7 +15,7 @@ export interface FlashParams {
 }
 
 export async function flashESP32(
-    port: any,
+    port: SerialPort,
     firmwareFiles: { path: string; address: number }[],
     onLog: (msg: string) => void,
     onProgress: (percent: number) => void,
@@ -27,15 +35,15 @@ export async function flashESP32(
     };
 
     try {
-        const ESPLoaderClass = ESPLoader as any;
+        const ESPLoaderClass = ESPLoader as unknown as new (opts: Record<string, unknown>) => IESPLoader;
         const loader = new ESPLoaderClass({
             transport,
             baudrate: 115200,
             terminal
         });
         onLog('Connecting to chip...');
-        await (loader as any).main();
-        onLog(`Chip: ${(loader as any).chip?.CHIP_NAME ?? 'unknown'} | Stub: ${(loader as any).IS_STUB}`);
+        await loader.main();
+        onLog(`Chip: ${loader.chip?.CHIP_NAME ?? 'unknown'} | Stub: ${loader.IS_STUB}`);
 
         const fileArray = [];
 
@@ -54,7 +62,7 @@ export async function flashESP32(
 
         onLog(`Files queued: ${fileArray.length}, eraseAll: true, compress: true`);
         onLog('Starting flash...');
-        await (loader as any).writeFlash({
+        await loader.writeFlash({
             fileArray: fileArray,
             flashSize: flashParams.flashSize,
             flashMode: flashParams.flashMode,
@@ -68,7 +76,7 @@ export async function flashESP32(
         });
 
         onLog('Write done. Hard resetting chip...');
-        await (loader as any).after('hard_reset');
+        await loader.after('hard_reset');
         onLog('Flash complete! Device rebooting from new firmware.');
     } finally {
         try {

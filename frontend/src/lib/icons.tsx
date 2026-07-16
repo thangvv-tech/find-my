@@ -8,7 +8,7 @@ import {
     BatteryMedium,
     BatteryLow,
     BatteryWarning,
-    Battery,
+
     Car,
     Watch,
     Smartphone,
@@ -44,25 +44,17 @@ export const getIcon = (iconStr: string, props?: LucideProps) => {
     }
 };
 
-export const getBatteryColor = (val: number | string) => {
-    if (val === 'Unknown' || val === 'unknown') return 'text-zinc-500';
-    const percentage = Number(val);
-    if (isNaN(percentage)) return 'text-zinc-500';
-    
-    if (percentage > 80) return 'text-emerald-500';
-    if (percentage > 40) return 'text-lime-500';
-    if (percentage > 15) return 'text-amber-500';
+export const getBatteryColor = (val: 'full' | 'medium' | 'low' | 'critical') => {
+    if (val === 'full')     return 'text-emerald-500';
+    if (val === 'medium')   return 'text-lime-500';
+    if (val === 'low')      return 'text-amber-500';
     return 'text-rose-500';
 };
 
-export const getBatteryIcon = (val: number | string, props?: LucideProps) => {
-    if (val === 'Unknown' || val === 'unknown') return <Battery {...props} />;
-    const percentage = Number(val);
-    if (isNaN(percentage)) return <Battery {...props} />;
-    
-    if (percentage > 80) return <BatteryFull {...props} />;
-    if (percentage > 40) return <BatteryMedium {...props} />;
-    if (percentage > 15) return <BatteryLow {...props} />;
+export const getBatteryIcon = (val: 'full' | 'medium' | 'low' | 'critical', props?: LucideProps) => {
+    if (val === 'full')     return <BatteryFull {...props} />;
+    if (val === 'medium')   return <BatteryMedium {...props} />;
+    if (val === 'low')      return <BatteryLow {...props} />;
     return <BatteryWarning {...props} />;
 };
 

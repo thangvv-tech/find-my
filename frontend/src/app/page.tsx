@@ -3,9 +3,8 @@
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import axios from 'axios';
-import Link from 'next/link';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ChevronRight, X, RefreshCw } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Device, LocationReport } from '@/types';
 import { DeviceList } from '@/components/sidebar/DeviceList';
@@ -14,6 +13,7 @@ import { DeviceEditModal } from '@/components/sidebar/DeviceEditModal';
 import { DeleteDeviceModal } from '@/components/sidebar/DeleteDeviceModal';
 import { CreateDeviceModal } from '@/components/sidebar/CreateDeviceModal';
 import { Logo } from '@/components/Logo';
+import { PwaInstallButton } from '@/components/PwaInstallButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { THEME } from '@/config/theme';
 
@@ -31,10 +31,13 @@ function DashboardContent() {
     // Hybrid state to bypass Next.js App Router caching bugs on direct URL loads
     const [overrideDeviceId, setOverrideDeviceId] = React.useState<string | null | undefined>(undefined);
     
+    const [prevSearchParams, setPrevSearchParams] = React.useState(searchParams);
+    
     // Sync override state with actual URL changes (e.g. Browser Back button)
-    React.useEffect(() => {
+    if (searchParams !== prevSearchParams) {
+        setPrevSearchParams(searchParams);
         setOverrideDeviceId(undefined);
-    }, [searchParams]);
+    }
 
     const selectedDeviceId = overrideDeviceId !== undefined ? overrideDeviceId : searchParams.get('id');
     const sidebarView: SidebarView = selectedDeviceId ? 'details' : 'list';
@@ -83,7 +86,7 @@ function DashboardContent() {
                 id: d.id,
                 code: d.code,
                 name: d.name,
-                battery: d.batteryStatus, // Backend now uses raw enum value
+                battery: (d.batteryStatus ?? 'full') as 'full' | 'medium' | 'low' | 'critical',
                 lastSeen: d.latestReportAt ? new Date(d.latestReportAt).getTime() : Date.now(),
                 icon: d.icon || 'tag',
                 color: d.color || THEME.colors.deviceDefault,
@@ -124,7 +127,7 @@ function DashboardContent() {
                 latitude: r.lat,
                 longitude: r.lon,
                 accuracy: r.acc,
-                battery: r.batteryStatus // Raw enum value
+                battery: (r.batteryStatus ?? 'full') as 'full' | 'medium' | 'low' | 'critical',
             }));
 
             setReports(mappedReports);
@@ -150,11 +153,9 @@ function DashboardContent() {
         }
     }, [selectedDeviceId, fetchLocations]);
 
-    React.useEffect(() => {
-        if (!hasMountedMap && !isFetchingDevices && (!selectedDeviceId || !isLoading)) {
-            setHasMountedMap(true);
-        }
-    }, [isFetchingDevices, isLoading, selectedDeviceId, hasMountedMap]);
+    if (!hasMountedMap && !isFetchingDevices && (!selectedDeviceId || !isLoading)) {
+        setHasMountedMap(true);
+    }
 
     const handleDeviceSelect = React.useCallback(
         (deviceId: string) => {
@@ -264,12 +265,14 @@ function DashboardContent() {
 
     const handleSyncDevice = React.useCallback(async () => {
         if (activeDevice?.id) {
+            setIsLoading(true);
             try {
                 await axios.post(`${API_URL}/reports/re-sync`, { deviceId: activeDevice.id });
                 // Fetch latest locations after a short delay (gives backend time to sync)
                 setTimeout(() => fetchLocations(activeDevice.id), 3000);
             } catch (err) {
                 console.error('Failed to trigger sync:', err);
+                setIsLoading(false);
             }
         }
     }, [activeDevice, fetchLocations]);
@@ -335,6 +338,7 @@ function DashboardContent() {
                         </h1>
                     </div>
                     <div className="flex items-center gap-2">
+                        <PwaInstallButton />
                         <ThemeToggle />
                         <Button
                             variant="ghost"
@@ -436,7 +440,7 @@ function DashboardContent() {
                         id: created.id,
                         code: created.code,
                         name: created.name,
-                        battery: created.batteryStatus,
+                        battery: (created.batteryStatus ?? 'full') as 'full' | 'medium' | 'low' | 'critical',
                         lastSeen: created.latestReportAt ? new Date(created.latestReportAt).getTime() : Date.now(),
                         icon: created.icon || 'tag',
                         color: created.color || THEME.colors.deviceDefault,

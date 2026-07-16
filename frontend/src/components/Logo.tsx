@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { THEME } from '@/config/theme';
 
 interface LogoProps {
     className?: string;
