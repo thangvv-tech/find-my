@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Map, { Marker, Source, Layer, NavigationControl, MapRef } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
-// Removed unused lucide-react import
+import { useTheme } from 'next-themes';
 import { LocationReport, Device } from '@/types';
 import { getIcon, getBatteryIcon, getBatteryColor } from '@/lib/icons';
 import dayjs from 'dayjs';
@@ -60,11 +60,13 @@ export default React.memo(function TrackerMap({
     onDeviceMarkerClick,
     isOverview = false,
     devices = [],
-    activeColor = '#3b82f6',
+    activeColor = THEME.colors.deviceDefault,
     activeIcon = 'tag',
 }: TrackerMapProps) {
+    const { theme } = useTheme();
     const mapRef = React.useRef<MapRef>(null);
     const [mapLoaded, setMapLoaded] = React.useState(false);
+    const [currentZoom, setCurrentZoom] = React.useState(5);
     const hasInitialJumped = React.useRef(false);
 
     React.useEffect(() => {
@@ -162,8 +164,9 @@ export default React.memo(function TrackerMap({
         <Map
             ref={mapRef}
             onLoad={() => setMapLoaded(true)}
+            onZoomEnd={(e) => setCurrentZoom(e.viewState.zoom)}
             initialViewState={initialViewState}
-            mapStyle="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+            mapStyle={theme === 'dark' ? "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" : "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"}
             style={{ width: '100%', height: '100%' }}
         >
             <NavigationControl position="bottom-right" />
@@ -217,63 +220,124 @@ export default React.memo(function TrackerMap({
                 </Source>
 
             {/* Overview Mode: Draw Device Markers (Always in DOM to prevent mount stutter, hide via opacity) */}
-            {devices
-                .filter((d) => d.latitude !== undefined)
-                .map((dev, index) => (
-                    <Marker
-                        key={dev.id}
-                        longitude={dev.longitude!}
-                        latitude={dev.latitude!}
-                        anchor="bottom"
-                        style={{ zIndex: 10 + index }}
-                        onClick={(e) => {
-                            if (!isOverview) return;
-                            e.originalEvent.stopPropagation();
-                            if (onDeviceMarkerClick) onDeviceMarkerClick(dev.id);
-                        }}
-                    >
-                        <div 
-                            className="relative flex flex-col items-center group cursor-pointer transition-all duration-300 origin-bottom scale-100 hover:scale-110 z-10"
-                            style={{
-                                opacity: isOverview ? 1 : 0,
-                                pointerEvents: isOverview ? 'auto' : 'none',
-                                transform: isOverview ? 'scale(1)' : 'scale(0.8)'
-                            }}
-                        >
-                            <div
-                                className="relative p-2.5 rounded-full text-white shadow-lg z-10"
-                                style={{
-                                    backgroundColor: dev.color || THEME.colors.deviceDefault,
-                                    boxShadow: `0 4px 14px ${dev.color || THEME.colors.deviceDefault}66`,
+            {(() => {
+                // Auto cluster nearby devices based on zoom level
+                // 40 pixels on screen = how many degrees?
+                const degreePerPixel = 360 / (256 * Math.pow(2, currentZoom));
+                const threshold = degreePerPixel * 40;
+
+                const groups: Device[][] = [];
+                devices
+                    .filter((d) => d.latitude != null && d.longitude != null)
+                    .forEach(dev => {
+                        const group = groups.find(g => 
+                            Math.abs(g[0].latitude! - dev.latitude!) < threshold && 
+                            Math.abs(g[0].longitude! - dev.longitude!) < threshold
+                        );
+                        if (group) group.push(dev);
+                        else groups.push([dev]);
+                    });
+
+                return groups.map((group, groupIdx) => {
+                    const centerLat = group.reduce((sum, d) => sum + d.latitude!, 0) / group.length;
+                    const centerLon = group.reduce((sum, d) => sum + d.longitude!, 0) / group.length;
+
+                    if (group.length === 1) {
+                        const dev = group[0];
+                        return (
+                            <Marker
+                                key={dev.id}
+                                longitude={dev.longitude!}
+                                latitude={dev.latitude!}
+                                anchor="bottom"
+                                style={{ zIndex: 10 + groupIdx }}
+                                onClick={(e) => {
+                                    if (!isOverview) return;
+                                    e.originalEvent.stopPropagation();
+                                    if (onDeviceMarkerClick) onDeviceMarkerClick(dev.id);
                                 }}
                             >
-                                {getIcon(dev.icon, { size: 20 })}
-                            </div>
-                            {/* Downward Caret */}
-                            <div
-                                className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] z-0 -mt-[1px]"
+                                <div 
+                                    className="relative flex flex-col items-center group/marker cursor-pointer hover:scale-110 hover:z-50 transition-transform origin-bottom"
+                                    style={{
+                                        opacity: isOverview ? 1 : 0,
+                                        pointerEvents: isOverview ? 'auto' : 'none',
+                                        transform: isOverview ? 'scale(1)' : 'scale(0.8)'
+                                    }}
+                                >
+                                    <div
+                                        className="relative p-2.5 rounded-full text-white shadow-lg z-10"
+                                        style={{
+                                            backgroundColor: dev.color || THEME.colors.deviceDefault,
+                                            boxShadow: `0 4px 14px ${dev.color || THEME.colors.deviceDefault}66`,
+                                        }}
+                                    >
+                                        {getIcon(dev.icon, { size: 20 })}
+                                    </div>
+                                    <div
+                                        className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] z-0 -mt-[1px]"
+                                        style={{
+                                            borderTopColor: dev.color || THEME.colors.deviceDefault,
+                                        }}
+                                    />
+                                    <div className="absolute bottom-full mb-2 hidden group-hover/marker:block w-max bg-paper border border-rule rounded-lg shadow-xl shadow-black/10 dark:shadow-black/50 z-[100] overflow-hidden">
+                                        <div className="px-3 py-2 bg-muted border-b border-rule font-medium text-sm text-ink">
+                                            {dev.name}
+                                        </div>
+                                        <div className="px-3 py-2 flex flex-col gap-1 text-xs text-muted-foreground">
+                                            <div className="font-mono bg-muted px-1.5 py-0.5 border border-rule rounded text-[10px] break-all text-ink">
+                                                {dev.code || dev.id.split('-').pop()}
+                                            </div>
+                                            <div className={`flex items-center gap-1 font-mono ${getBatteryColor(dev.battery)}`}>
+                                                {getBatteryIcon(dev.battery, { size: 14 })}
+                                                <span>{dev.battery}</span>
+                                            </div>
+                                            <span className="font-mono">Last seen: {dev.lastSeen ? dayjs(dev.lastSeen).format('HH:mm:ss DD/MM') : 'Unknown'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </Marker>
+                        );
+                    }
+
+                    // Render Cluster
+                    return (
+                        <Marker
+                            key={`cluster-${groupIdx}`}
+                            longitude={centerLon}
+                            latitude={centerLat}
+                            anchor="bottom"
+                            style={{ zIndex: 20 + groupIdx }}
+                            onClick={(e) => {
+                                if (!isOverview) return;
+                                e.originalEvent.stopPropagation();
+                                // Fly to cluster and zoom in to split them
+                                mapRef.current?.flyTo({
+                                    center: [centerLon, centerLat],
+                                    zoom: currentZoom + 3,
+                                    duration: 800
+                                });
+                            }}
+                        >
+                            <div 
+                                className="relative flex flex-col items-center group/cluster cursor-pointer hover:scale-110 transition-transform origin-bottom z-50"
                                 style={{
-                                    borderTopColor: dev.color || THEME.colors.deviceDefault,
+                                    opacity: isOverview ? 1 : 0,
+                                    pointerEvents: isOverview ? 'auto' : 'none',
                                 }}
-                            />
-                            <div className="absolute bottom-full mb-2 hidden group-hover:block w-max bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl z-50 overflow-hidden">
-                                <div className="px-3 py-2 bg-zinc-800/50 border-b border-zinc-700 font-medium text-sm text-zinc-100">
-                                    {dev.name}
+                            >
+                                <div className="relative flex items-center justify-center w-10 h-10 bg-paper rounded-full shadow-lg border-2 border-accent text-ink z-10">
+                                    <span className="font-mono font-bold text-sm tracking-tighter">
+                                        {group.length}+
+                                    </span>
                                 </div>
-                                <div className="px-3 py-2 flex flex-col gap-1 text-xs text-zinc-400">
-                                    <div className="font-mono bg-zinc-800/50 px-1 py-0.5 rounded text-[10px] break-all">
-                                        {dev.code || dev.id.split('-').pop()}
-                                    </div>
-                                    <div className={`flex items-center gap-1 ${getBatteryColor(dev.battery)}`}>
-                                        {getBatteryIcon(dev.battery, { size: 14 })}
-                                        <span>{dev.battery}</span>
-                                    </div>
-                                    <span>Cập nhật: {dev.lastSeen ? dayjs(dev.lastSeen).format('HH:mm:ss DD/MM') : 'Chưa rõ'}</span>
-                                </div>
+                                {/* Downward Caret */}
+                                <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-accent z-0 -mt-[1px]" />
                             </div>
-                        </div>
-                    </Marker>
-                ))}
+                        </Marker>
+                    );
+                });
+            })()}
 
             {/* Tracking Mode: Draw Location History Markers */}
             {!isOverview &&
@@ -305,7 +369,7 @@ export default React.memo(function TrackerMap({
                                         />
                                     )}
                                     <div
-                                        className={`relative p-2 rounded-full text-white shadow-lg flex items-center justify-center ${!isFocused && !isLatest ? 'bg-zinc-800 text-zinc-400' : ''}`}
+                                        className={`relative p-2 rounded-full shadow-lg flex items-center justify-center transition-all ${!isFocused && !isLatest ? 'bg-accent text-accent-ink border-[1.5px] border-paper shadow-black/20' : 'text-white'}`}
                                         style={
                                             isFocused || isLatest
                                                 ? {
@@ -323,35 +387,35 @@ export default React.memo(function TrackerMap({
 
                                 {/* Downward Caret */}
                                 <div
-                                    className={`w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] z-0 -mt-[1px] ${!isFocused && !isLatest ? 'border-t-zinc-800' : ''}`}
+                                    className={`w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[7px] z-0 -mt-[1px] ${!isFocused && !isLatest ? 'border-t-accent drop-shadow-sm' : ''}`}
                                     style={
                                         isFocused || isLatest ? { borderTopColor: activeColor } : {}
                                     }
                                 />
 
                                 {/* Tooltip on hover */}
-                                <div className="absolute bottom-full mb-2 hidden group-hover:block w-max min-w-[130px] bg-zinc-900 border border-zinc-800 text-xs p-2 rounded-lg shadow-xl z-50 text-zinc-300">
-                                    <div className="font-semibold text-zinc-100 border-b border-zinc-700/50 pb-1.5 mb-1.5 flex items-center justify-between gap-3">
-                                        <span>±{Math.round(report.accuracy)}m</span>
-                                        <span className={`flex items-center gap-1 ${getBatteryColor(report.battery)}`}>
+                                <div className="absolute bottom-full mb-2 hidden group-hover:block w-max min-w-[130px] bg-paper border border-rule text-xs p-2 rounded-lg shadow-xl shadow-black/10 dark:shadow-black/50 z-50 text-ink">
+                                    <div className="font-semibold text-ink border-b border-rule pb-1.5 mb-1.5 flex items-center justify-between gap-3">
+                                        <span className="font-mono">±{Math.round(report.accuracy)}m</span>
+                                        <span className={`flex items-center gap-1 font-mono ${getBatteryColor(report.battery)}`}>
                                             {getBatteryIcon(report.battery, { size: 12 })} {report.battery}
                                         </span>
                                     </div>
                                     
                                     <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11px]">
-                                        <span className="text-zinc-500">Start</span>
-                                        <span className="text-zinc-200 font-mono">
+                                        <span className="text-muted-foreground">Start</span>
+                                        <span className="text-ink font-mono">
                                             {dayjs(report.timestamp).format('DD/MM/YYYY HH:mm:ss')}
                                         </span>
                                         
                                         {!isLatest && report.endAt && (
                                             <>
-                                                <span className="text-zinc-500">End</span>
-                                                <span className="text-zinc-200 font-mono">
+                                                <span className="text-muted-foreground">End</span>
+                                                <span className="text-ink font-mono">
                                                     {dayjs(report.endAt).format('DD/MM/YYYY HH:mm:ss')}
                                                 </span>
-                                                <span className="text-zinc-500">Dur.</span>
-                                                <span className="text-zinc-400 font-mono">
+                                                <span className="text-muted-foreground">Dur.</span>
+                                                <span className="text-ink font-mono">
                                                     {(() => {
                                                         const diff = dayjs(report.endAt).diff(report.timestamp, 'minute');
                                                         return diff < 60 ? `${diff}m` : `${Math.floor(diff / 60)}h ${diff % 60}m`;
@@ -362,8 +426,8 @@ export default React.memo(function TrackerMap({
 
                                         {isLatest && (
                                             <>
-                                                <span className="text-zinc-500">Status</span>
-                                                <span className="text-emerald-400 font-medium">
+                                                <span className="text-muted-foreground">Status</span>
+                                                <span className="text-emerald-500 font-medium font-mono">
                                                     Active Now
                                                 </span>
                                             </>

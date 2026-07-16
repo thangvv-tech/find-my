@@ -1,26 +1,29 @@
 import type { Metadata } from 'next';
-import { Outfit } from 'next/font/google';
+import { Outfit, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
-const outfit = Outfit({ subsets: ['latin'] });
+const outfit = Outfit({ subsets: ['latin'], variable: '--font-sans' });
+const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
-    title: 'FindMy Tracker',
-    description: 'Modern FindMy web interface',
+    title: 'FINDMY | Real-time GPS Tracker',
+    description: 'Real-time GPS tracking platform. Intuitive interface, precise positioning, and seamless route management.',
     openGraph: {
-        title: 'FindMy Tracker',
-        description: 'Modern FindMy web interface',
+        title: 'FINDMY | Real-time GPS Tracker',
+        description: 'Real-time GPS tracking platform.',
         url: 'https://findmy.thangvv.id.vn',
-        siteName: 'FindMy Tracker',
+        siteName: 'FINDMY',
         locale: 'en_US',
         type: 'website',
     },
     twitter: {
         card: 'summary_large_image',
-        title: 'FindMy Tracker',
-        description: 'Modern FindMy web interface',
+        title: 'FINDMY | Real-time GPS Tracker',
+        description: 'Real-time GPS tracking platform.',
     },
 };
+
+import { ThemeProvider } from '@/components/ThemeProvider';
 
 export default function RootLayout({
     children,
@@ -28,9 +31,11 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="en" className="dark">
-            <body className={`${outfit.className} bg-zinc-950 text-zinc-50 antialiased`}>
-                {children}
+        <html lang="en" className={`${outfit.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+            <body className={`${outfit.className} antialiased`}>
+                <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+                    {children}
+                </ThemeProvider>
             </body>
         </html>
     );

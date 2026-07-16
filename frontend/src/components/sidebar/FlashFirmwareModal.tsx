@@ -58,12 +58,10 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
             setLogs([]);
             setProgress(0);
 
-            // @ts-ignore
             if (!navigator.serial) {
                 throw new Error('Web Serial API is not supported in this browser. Use Chrome or Edge.');
             }
 
-            // @ts-ignore
             const port = await navigator.serial.requestPort();
             setIsFlashing(true);
             setLogs(prev => [...prev, 'USB Port selected, preparing...']);
@@ -102,20 +100,20 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
 
     return (
         <Dialog open={open} onOpenChange={(o) => { if (!isFlashing) { onOpenChange(o); if (!o) { resetFlashState(); setStep('select-board'); } } }}>
-            <DialogContent className="sm:max-w-2xl bg-[#1c1c1e] border border-white/10 text-white p-6 rounded-2xl">
+            <DialogContent className="sm:max-w-2xl bg-paper border-rule text-ink p-6 rounded-xl">
                 <DialogHeader className="mb-4">
-                    <DialogTitle className="text-xl font-semibold flex items-center gap-2">
+                    <DialogTitle className="text-xl font-semibold flex items-center gap-2 text-ink">
                         {step === 'flash' && (
-                            <button onClick={handleBack} disabled={isFlashing} className="p-1 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-40">
+                            <button onClick={handleBack} disabled={isFlashing} className="p-1 hover:bg-muted rounded-lg transition-colors disabled:opacity-40">
                                 <ChevronLeft className="w-5 h-5" />
                             </button>
                         )}
                         Flash Firmware: {device.name}
                     </DialogTitle>
-                    <DialogDescription className="text-sm text-white/50 mt-1">
+                    <DialogDescription className="text-sm text-muted-foreground mt-1">
                         {step === 'select-board'
-                            ? 'Chọn loại mạch để nạp firmware phù hợp.'
-                            : `Board: ${selectedBoard?.label} — Cắm cáp USB và bắt đầu nạp.`}
+                            ? 'Select a board to flash the appropriate firmware.'
+                            : `Board: ${selectedBoard?.label} — Connect USB cable and start flashing.`}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -125,14 +123,14 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
                             <button
                                 key={board.id}
                                 onClick={() => handleSelectBoard(board)}
-                                className="bg-white/5 hover:bg-white/10 border border-white/10 hover:border-blue-500/50 p-5 rounded-xl text-left transition-all group"
+                                className="bg-muted hover:bg-paper border border-rule hover:border-accent p-5 rounded-lg text-left transition-all group"
                             >
-                                <div className="w-10 h-10 bg-blue-500/20 text-blue-400 rounded-lg flex items-center justify-center mb-3 group-hover:bg-blue-500/30 transition-colors">
+                                <div className="w-10 h-10 bg-accent/10 text-accent rounded-lg flex items-center justify-center mb-3 group-hover:bg-accent/20 transition-colors">
                                     <Cpu className="w-5 h-5" />
                                 </div>
-                                <p className="font-semibold text-sm">{board.label}</p>
-                                <p className="text-xs text-white/40 mt-1">{board.description}</p>
-                                <p className="text-xs text-white/25 mt-2 font-mono">
+                                <p className="font-semibold text-sm text-ink">{board.label}</p>
+                                <p className="text-xs text-muted-foreground mt-1">{board.description}</p>
+                                <p className="text-xs text-muted-foreground mt-2 font-mono">
                                     {board.flashSize} · {board.flashMode} · {board.flashFreq}
                                 </p>
                             </button>
@@ -143,39 +141,39 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
                 {step === 'flash' && (
                     <div className="space-y-4">
                         {!isFlashing && !success && !error && (
-                            <div className="bg-white/5 p-6 rounded-xl border border-white/10 text-center space-y-4">
-                                <div className="w-16 h-16 bg-blue-500/20 text-blue-400 rounded-full flex items-center justify-center mx-auto">
+                            <div className="bg-muted p-6 rounded-lg border border-rule text-center space-y-4">
+                                <div className="w-16 h-16 bg-accent/10 text-accent rounded-full flex items-center justify-center mx-auto">
                                     <Usb className="w-8 h-8" />
                                 </div>
                                 <div>
-                                    <h3 className="font-medium text-lg">Sẵn sàng Flash</h3>
-                                    <p className="text-sm text-white/50 mt-2 max-w-md mx-auto">
-                                        Đảm bảo thiết bị đã kết nối USB, sau đó nhấn nút bên dưới.
+                                    <h3 className="font-medium text-lg text-ink">Ready to Flash</h3>
+                                    <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
+                                        Make sure the device is connected via USB, then press the button below.
                                     </p>
                                 </div>
                                 <button
                                     onClick={handleFlash}
-                                    className="bg-blue-600 px-6 py-3 rounded-xl font-medium shadow-lg hover:bg-blue-500 transition-colors flex items-center gap-2 mx-auto"
+                                    className="btn--technical mx-auto px-6 py-3 h-auto"
                                 >
-                                    <Usb className="w-5 h-5" />
-                                    Kết nối USB & Flash
+                                    <Usb className="w-5 h-5 mr-2" />
+                                    Connect USB & Flash
                                 </button>
                             </div>
                         )}
 
                         {(isFlashing || success || error || logs.length > 0) && (
                             <div className="space-y-4">
-                                <div className="bg-black/50 rounded-xl p-4 border border-white/5 font-mono text-xs text-green-400 h-64 overflow-y-auto flex flex-col relative group">
+                                <div className="code-card p-4 text-xs text-accent h-64 overflow-y-auto flex flex-col relative group">
                                     <button
                                         onClick={() => {
                                             navigator.clipboard.writeText(logs.join('\n'));
                                             setCopied(true);
                                             setTimeout(() => setCopied(false), 2000);
                                         }}
-                                        className="absolute top-2 right-2 p-2 bg-white/10 hover:bg-white/20 rounded-lg text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                                        className="absolute top-2 right-2 p-2 bg-muted hover:bg-rule rounded-lg text-ink opacity-0 group-hover:opacity-100 transition-opacity"
                                         title="Copy Logs"
                                     >
-                                        {copied ? <Check size={16} className="text-emerald-500" /> : <Copy size={16} />}
+                                        {copied ? <Check size={16} className="text-accent" /> : <Copy size={16} />}
                                     </button>
                                     {logs.map((l, i) => <div key={i}>{l}</div>)}
                                 </div>
@@ -183,12 +181,12 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
                                 {isFlashing && (
                                     <div className="space-y-2">
                                         <div className="flex justify-between text-sm">
-                                            <span>Đang nạp...</span>
+                                            <span>Flashing...</span>
                                             <span>{progress}%</span>
                                         </div>
-                                        <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                                        <div className="h-2 bg-rule rounded-full overflow-hidden">
                                             <div
-                                                className="h-full bg-blue-500 transition-all duration-300"
+                                                className="h-full bg-accent transition-all duration-300"
                                                 style={{ width: `${progress}%` }}
                                             />
                                         </div>
@@ -196,23 +194,23 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
                                 )}
 
                                 {success && (
-                                    <div className="bg-green-500/20 text-green-400 p-4 rounded-xl flex items-center gap-3">
+                                    <div className="bg-emerald-500/20 text-emerald-600 p-4 rounded-lg flex items-center gap-3">
                                         <CheckCircle2 className="w-5 h-5 shrink-0" />
-                                        <p className="text-sm font-medium">Nạp Firmware thành công! Rút cáp và cấp nguồn pin cho mạch.</p>
+                                        <p className="text-sm font-medium">Firmware flashed successfully! Disconnect USB and power the board.</p>
                                     </div>
                                 )}
 
                                 {error && (
                                     <div className="space-y-3">
-                                        <div className="bg-red-500/20 text-red-400 p-4 rounded-xl flex items-center gap-3">
+                                        <div className="bg-red-500/20 text-red-600 p-4 rounded-lg flex items-center gap-3">
                                             <AlertCircle className="w-5 h-5 shrink-0" />
                                             <p className="text-sm font-medium">{error}</p>
                                         </div>
                                         <button
                                             onClick={handleFlash}
-                                            className="w-full bg-white/5 hover:bg-white/10 border border-white/10 px-4 py-2 rounded-xl text-sm transition-colors"
+                                            className="w-full bg-muted hover:bg-rule border border-rule px-4 py-2 rounded-lg text-sm text-ink transition-colors"
                                         >
-                                            Thử lại
+                                            Retry
                                         </button>
                                     </div>
                                 )}

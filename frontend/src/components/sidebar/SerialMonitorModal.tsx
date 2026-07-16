@@ -23,7 +23,6 @@ export function SerialMonitorModal({ open, onOpenChange }: { open: boolean, onOp
 
     const connect = async () => {
         try {
-            // @ts-ignore
             const port = await navigator.serial.requestPort();
             await port.open({ baudRate: 115200 });
             portRef.current = port;
@@ -31,7 +30,8 @@ export function SerialMonitorModal({ open, onOpenChange }: { open: boolean, onOp
             setLogText('Connected to serial port at 115200 baud...\n');
 
             const decoder = new TextDecoderStream();
-            port.readable.pipeTo(decoder.writable).catch(() => {});
+            if (!port.readable) throw new Error("Port not readable");
+            port.readable.pipeTo(decoder.writable as unknown as WritableStream<Uint8Array>).catch(() => {});
             const reader = decoder.readable.getReader();
             readerRef.current = reader;
 
@@ -77,45 +77,47 @@ export function SerialMonitorModal({ open, onOpenChange }: { open: boolean, onOp
             if (!v && isConnected) disconnect();
             onOpenChange(v);
         }}>
-            <DialogContent className="sm:max-w-3xl bg-[#1c1c1e] border border-white/10 text-white p-6 rounded-2xl">
+            <DialogContent className="sm:max-w-3xl bg-paper border-rule text-ink p-6 rounded-xl">
                 <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
+                    <DialogTitle className="flex items-center gap-2 text-ink">
                         <Terminal size={20} /> Serial Monitor
                     </DialogTitle>
-                    <DialogDescription className="text-white/50">
+                    <DialogDescription className="text-muted-foreground">
                         View real-time ESP32 debug logs via Web Serial (115200 baud).
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4">
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                         {!isConnected ? (
-                            <Button onClick={connect} className="bg-blue-600 hover:bg-blue-500 flex-1 text-white">
+                            <Button onClick={connect} className="btn--technical flex-1">
                                 <Usb className="mr-2" size={18} /> Connect USB & Read Logs
                             </Button>
                         ) : (
-                            <Button onClick={disconnect} variant="destructive" className="flex-1 text-white">
+                            <Button onClick={disconnect} variant="destructive" className="flex-1">
                                 <XCircle className="mr-2" size={18} /> Disconnect
                             </Button>
                         )}
-                        <Button 
-                            onClick={() => {
-                                navigator.clipboard.writeText(logText);
-                                setCopied(true);
-                                setTimeout(() => setCopied(false), 2000);
-                            }} 
-                            variant="secondary" 
-                            className="bg-zinc-800 hover:bg-zinc-700 text-white" 
-                            title="Copy Logs"
-                        >
-                            {copied ? <Check size={18} className="text-emerald-500" /> : <Copy size={18} />}
-                        </Button>
-                        <Button onClick={() => setLogText('')} variant="secondary" className="bg-zinc-800 hover:bg-zinc-700 text-white" title="Clear Logs">
-                            <Trash2 size={18} />
-                        </Button>
+                        <div className="flex gap-2 w-full sm:w-auto">
+                            <Button 
+                                onClick={() => {
+                                    navigator.clipboard.writeText(logText);
+                                    setCopied(true);
+                                    setTimeout(() => setCopied(false), 2000);
+                                }} 
+                                variant="secondary" 
+                                className="bg-muted hover:bg-rule text-ink border border-rule flex-1 sm:flex-none" 
+                                title="Copy Logs"
+                            >
+                                {copied ? <Check size={18} className="text-accent" /> : <Copy size={18} />}
+                            </Button>
+                            <Button onClick={() => setLogText('')} variant="secondary" className="bg-muted hover:bg-rule text-ink border border-rule flex-1 sm:flex-none" title="Clear Logs">
+                                <Trash2 size={18} />
+                            </Button>
+                        </div>
                     </div>
 
-                    <div className="bg-black/50 rounded-xl p-4 border border-white/5 font-mono text-xs text-green-400 h-96 overflow-y-auto whitespace-pre-wrap break-all">
+                    <div className="code-card p-4 text-xs text-accent h-96 overflow-y-auto whitespace-pre-wrap break-all">
                         {logText || 'No logs yet...'}
                         <div ref={bottomRef} />
                     </div>

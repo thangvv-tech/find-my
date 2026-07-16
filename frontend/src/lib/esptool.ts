@@ -27,8 +27,8 @@ export async function flashESP32(
     };
 
     try {
-        // @ts-ignore
-        const loader = new ESPLoader({
+        const ESPLoaderClass = ESPLoader as any;
+        const loader = new ESPLoaderClass({
             transport,
             baudrate: 115200,
             terminal

@@ -50,38 +50,38 @@ export function DeviceEditModal({ device, open, onOpenChange, onSave }: DeviceEd
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[425px] bg-zinc-950 text-zinc-50 border-zinc-800">
+            <DialogContent className="sm:max-w-[425px] bg-paper text-ink border-rule">
                 <DialogHeader>
-                    <DialogTitle>Edit Device</DialogTitle>
-                    <DialogDescription className="text-zinc-400">
+                    <DialogTitle className="text-ink">Edit Device</DialogTitle>
+                    <DialogDescription className="text-ink-2">
                         Customize how this tracker appears on the map and in your list.
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="grid gap-6 py-4">
                     <div className="grid gap-2">
-                        <Label htmlFor="name" className="text-zinc-200">
+                        <Label htmlFor="name" className="text-ink-2">
                             Device Name
                         </Label>
                         <Input
                             id="name"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            className="bg-zinc-900 border-zinc-800 text-zinc-50 focus-visible:ring-zinc-700"
+                            className="bg-muted border-rule text-ink focus-visible:ring-accent"
                         />
                     </div>
 
                     <div className="grid gap-2">
-                        <Label className="text-zinc-200">Icon</Label>
+                        <Label className="text-ink-2">Icon</Label>
                         <div className="flex flex-wrap gap-2">
                             {AVAILABLE_ICONS.map((ic) => (
                                 <button
                                     key={ic.id}
                                     onClick={() => setIcon(ic.id)}
-                                    className={`p-2 rounded-xl border transition-all ${
+                                    className={`p-2 rounded-md flex items-center justify-center transition-colors border ${
                                         icon === ic.id
-                                            ? 'bg-zinc-800 border-zinc-500 text-white'
-                                            : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'
+                                            ? 'bg-paper border-accent text-accent shadow-sm'
+                                            : 'bg-muted border-rule text-muted-foreground hover:bg-paper hover:text-ink hover:border-rule-2'
                                     }`}
                                     title={ic.label}
                                 >
@@ -92,7 +92,7 @@ export function DeviceEditModal({ device, open, onOpenChange, onSave }: DeviceEd
                     </div>
 
                     <div className="grid gap-3">
-                        <Label className="text-zinc-200">Theme Color</Label>
+                        <Label className="text-ink-2">Theme Color</Label>
                         <div className="flex flex-wrap gap-3 items-center">
                             {THEME.presets.map((c) => (
                                 <button
@@ -111,19 +111,19 @@ export function DeviceEditModal({ device, open, onOpenChange, onSave }: DeviceEd
                                 />
                             ))}
 
-                            <div className="h-6 w-px bg-zinc-800 mx-1" />
+                            <div className="h-6 w-px bg-rule mx-1" />
 
                             <div
                                 className={`w-8 h-8 rounded-full border-2 transition-all shrink-0 overflow-hidden relative cursor-pointer flex items-center justify-center ${
                                     showCustomColor
-                                        ? 'border-white scale-110'
-                                        : 'border-zinc-700 hover:border-zinc-500 bg-zinc-900'
+                                        ? 'border-ink scale-110'
+                                        : 'border-rule hover:border-rule-2 bg-muted'
                                 }`}
                                 title="Custom Color"
                                 onClick={() => setShowCustomColor(true)}
                                 style={showCustomColor ? { backgroundColor: color } : {}}
                             >
-                                {!showCustomColor && <Plus size={16} className="text-zinc-500" />}
+                                {!showCustomColor && <Plus size={16} className="text-muted-foreground" />}
                                 <input
                                     id="color"
                                     type="color"
@@ -143,13 +143,13 @@ export function DeviceEditModal({ device, open, onOpenChange, onSave }: DeviceEd
                     <Button
                         variant="outline"
                         onClick={() => onOpenChange(false)}
-                        className="bg-transparent border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                        className="bg-transparent border-rule text-ink-2 hover:bg-muted hover:text-ink"
                     >
                         Cancel
                     </Button>
                     <Button
                         onClick={handleSave}
-                        className="bg-blue-600 hover:bg-blue-500 text-white border-0"
+                        className="btn--technical border-0"
                         style={{ backgroundColor: color }}
                     >
                         Save changes

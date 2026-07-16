@@ -27,12 +27,12 @@ export function DeleteDeviceModal({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[425px] bg-zinc-950 border-zinc-800 text-zinc-50">
+            <DialogContent className="sm:max-w-[425px] bg-paper border-rule text-ink">
                 <DialogHeader>
-                    <DialogTitle className="text-xl">Delete Device</DialogTitle>
-                    <DialogDescription className="text-zinc-400 mt-2">
-                        Are you sure you want to delete{' '}
-                        <span className="font-semibold text-white">{device.name}</span>? This action
+                    <DialogTitle className="text-ink">Delete Device</DialogTitle>
+                    <DialogDescription className="text-ink-2 mt-2">
+                        You are about to delete{' '}
+                        <span className="font-semibold text-ink">{device.name}</span>. This action
                         cannot be undone and will remove all location history.
                     </DialogDescription>
                 </DialogHeader>
@@ -41,7 +41,7 @@ export function DeleteDeviceModal({
                     <Button
                         variant="ghost"
                         onClick={() => onOpenChange(false)}
-                        className="text-zinc-400 hover:text-white"
+                        className="text-ink-2 hover:text-ink hover:bg-muted"
                     >
                         Cancel
                     </Button>

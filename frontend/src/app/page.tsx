@@ -14,6 +14,7 @@ import { DeviceEditModal } from '@/components/sidebar/DeviceEditModal';
 import { DeleteDeviceModal } from '@/components/sidebar/DeleteDeviceModal';
 import { CreateDeviceModal } from '@/components/sidebar/CreateDeviceModal';
 import { Logo } from '@/components/Logo';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { THEME } from '@/config/theme';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -302,14 +303,14 @@ function DashboardContent() {
     const isOverviewMode = !selectedDeviceId;
 
     return (
-        <div className="flex flex-col md:flex-row h-[100dvh] bg-zinc-950 text-zinc-50 overflow-hidden relative font-sans">
+        <div className="flex flex-col md:flex-row h-[100dvh] bg-background text-foreground overflow-hidden relative font-sans">
             {/* Floating Toggle Button */}
             {!isSidebarOpen && (
                 <Button
                     variant="secondary"
                     size="icon"
                     onClick={() => setIsSidebarOpen(true)}
-                    className="md:hidden absolute top-4 left-4 z-50 rounded-full shadow-lg border border-zinc-700 bg-zinc-900/90 text-white hover:bg-zinc-800"
+                    className="md:hidden absolute top-4 left-4 z-50 rounded-full shadow-sm border border-rule bg-paper/90 text-ink hover:bg-muted"
                 >
                     <ChevronRight size={20} />
                 </Button>
@@ -317,33 +318,33 @@ function DashboardContent() {
 
             {/* Main Sidebar Container */}
             <div
-                className={`flex flex-col border-r border-zinc-800 bg-zinc-950/95 md:bg-zinc-950/80 backdrop-blur-2xl z-40 shadow-2xl transition-all duration-300 ease-in-out absolute md:relative h-full ${
+                className={`sidebar-pane flex flex-col z-40 shadow-sm transition-all duration-300 ease-in-out absolute md:relative h-full ${
                     isSidebarOpen
                         ? 'w-full md:w-[380px] translate-x-0'
                         : 'w-full md:w-[380px] -translate-x-full md:translate-x-0'
                 }`}
             >
                 {/* Header */}
-                <div className="p-6 border-b border-zinc-800/50 flex items-center justify-between bg-zinc-900/20">
+                <div className="p-6 border-b border-rule flex items-center justify-between bg-paper">
                     <div className="flex-1">
                         <h1 
-                            className="text-xl font-bold flex items-center gap-3 tracking-tight select-none cursor-pointer hover:opacity-80 transition-opacity"
+                            className="select-none cursor-pointer hover:opacity-80 transition-opacity"
                             onClick={handleBackToList}
                         >
-                            <Logo size={42} />
-                            <span>
-                                FindMy <span className="font-medium text-zinc-400">Tracker</span>
-                            </span>
+                            <Logo />
                         </h1>
                     </div>
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="md:hidden relative z-50 p-2 bg-zinc-800 text-zinc-400 hover:text-white rounded-full"
-                        onClick={() => setIsSidebarOpen(false)}
-                    >
-                        <X size={20} />
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <ThemeToggle />
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="md:hidden relative z-50 p-2 bg-muted text-muted-foreground hover:text-ink rounded-full"
+                            onClick={() => setIsSidebarOpen(false)}
+                        >
+                            <X size={20} />
+                        </Button>
+                    </div>
                 </div>
 
                 {/* Main Content Area */}
@@ -388,7 +389,7 @@ function DashboardContent() {
             </div>
 
             {/* Main Map View */}
-            <div className="flex-1 relative w-full h-full z-0 isolate bg-zinc-950">
+            <div className="flex-1 relative w-full h-full z-0 isolate bg-muted">
                 {hasMountedMap && (
                     <div className="absolute inset-0 animate-in fade-in duration-1000 fill-mode-both">
                         <TrackerMap
@@ -463,7 +464,7 @@ export default function Dashboard() {
     return (
         <React.Suspense
             fallback={
-                <div className="h-screen w-screen bg-zinc-950 flex items-center justify-center text-zinc-500 font-medium">
+                <div className="h-screen w-screen bg-background flex items-center justify-center text-muted-foreground font-medium font-mono">
                     Loading Tracker...
                 </div>
             }
