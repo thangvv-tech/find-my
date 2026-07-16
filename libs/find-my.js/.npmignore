@@ -1,0 +1,16 @@
+# Ignore everything except what's needed for the package
+*
+
+# Allow necessary files
+!dist/
+!package.json
+!README.md
+!LICENSE
+
+# Ensure src/ and sessions/ are ignored explicitly (though * catches it, being safe)
+src/
+example/
+sessions/
+tsconfig.json
+.gitignore
+.npmignore

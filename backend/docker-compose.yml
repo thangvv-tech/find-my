@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: findmy-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-findmy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-findmy_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: always
+
+  valkey:
+    image: valkey/valkey:7.2.5
+    container_name: findmy-valkey
+    ports:
+      - "${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - valkeydata:/data
+    restart: always
+
+volumes:
+  pgdata:
+  valkeydata:

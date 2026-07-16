@@ -1,0 +1,37 @@
+# Partition table
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="with_key.csv"
+
+# BLE: 4.2 only, disable 5.0 (C3 default is 5.0 which breaks Find My)
+CONFIG_BT_ENABLED=y
+CONFIG_BT_BLUEDROID_ENABLED=y
+CONFIG_BT_BLE_ENABLED=y
+CONFIG_BT_BLE_42_FEATURES_SUPPORTED=y
+CONFIG_BT_BLE_50_FEATURES_SUPPORTED=n
+
+# Disable unused Bluedroid features to shrink RAM/flash
+CONFIG_BT_GATTS_ENABLE=n
+CONFIG_BT_GATTC_ENABLE=n
+CONFIG_BT_BLE_SMP_ENABLE=n
+CONFIG_BT_SMP_ENABLE=n
+
+# Suppress all BT stack logs
+CONFIG_BT_STACK_NO_LOG=y
+
+# Logging: ERROR only, no colors (saves ~4KB flash, reduces UART overhead)
+CONFIG_LOG_DEFAULT_LEVEL_ERROR=y
+CONFIG_LOG_DEFAULT_LEVEL=1
+CONFIG_LOG_COLORS=n
+
+# ESP32-C3 is single-core — unicore FreeRTOS saves ~30KB RAM
+CONFIG_FREERTOS_UNICORE=y
+
+# Console: USB Serial JTAG (no UART chip on C3 SuperMini)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# CPU: 80 MHz is enough for BLE advertising, saves power vs 160 MHz
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_80=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=80
+
+# Power management
+CONFIG_PM_ENABLE=y

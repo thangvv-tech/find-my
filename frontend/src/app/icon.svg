@@ -1,0 +1,23 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <linearGradient id="logo-glow" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#06b6d4" />
+            <stop offset="100%" stop-color="#3b82f6" />
+        </linearGradient>
+    </defs>
+
+    <path 
+        d="M3 26 C 13 26, 16 8, 26 8" 
+        stroke="url(#logo-glow)" 
+        stroke-width="4" 
+        stroke-linecap="round" 
+        stroke-linejoin="round"
+    />
+
+    <circle 
+        cx="26" 
+        cy="8" 
+        r="4.5" 
+        fill="#ffffff" 
+    />
+</svg>

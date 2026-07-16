@@ -1,0 +1,11 @@
+# ESP-IDF build artifacts
+build/
+
+# Generated sdkconfig (derived from sdkconfig.defaults)
+sdkconfig
+
+# Dependencies managed by IDF component manager
+managed_components/
+
+# macOS
+.DS_Store
