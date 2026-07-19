@@ -78,21 +78,26 @@ export function SerialMonitorModal({ open, onOpenChange }: { open: boolean, onOp
             if (!v && isConnected) disconnect();
             onOpenChange(v);
         }}>
-            <DialogContent className="sm:max-w-3xl bg-paper border-rule text-ink p-6 rounded-xl">
+            <DialogContent className="sm:max-w-3xl bg-paper border-rule text-ink p-6 rounded-xl max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-ink">
                         <Terminal size={20} /> Serial Monitor
                     </DialogTitle>
                     <DialogDescription className="text-muted-foreground">
-                        View real-time ESP32 debug logs via Web Serial (115200 baud).
+                        View real-time firmware debug logs via Web Serial (115200 baud).
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4">
+                    <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 rounded-lg px-4 py-3 text-xs space-y-1">
+                        <p><strong>ESP32 / ESP32-C3</strong> — logs over USB directly. Connect a data cable and select the COM port.</p>
+                        <p><strong>nRF52840 (Nice!Nano v2)</strong> — the OpenHaystack firmware exposes a USB CDC port directly over USB-C. After flashing, wait for the board to reboot and select the new OpenHaystack serial port.</p>
+                    </div>
+
                     <div className="flex flex-col sm:flex-row gap-2">
                         {!isConnected ? (
                             <Button onClick={connect} className="btn--technical flex-1">
-                                <Usb className="mr-2" size={18} /> Connect USB & Read Logs
+                                <Usb className="mr-2" size={18} /> Connect & Read Logs
                             </Button>
                         ) : (
                             <Button onClick={disconnect} variant="destructive" className="flex-1">

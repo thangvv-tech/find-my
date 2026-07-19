@@ -9,10 +9,16 @@ export interface BoardConfig {
   label: string;
   /** Short description shown in selection card */
   description: string;
-  flashSize: string;
-  flashMode: string;
-  flashFreq: string;
-  files: FirmwareFile[];
+  /** 'serial' = esptool Web Serial (ESP32). 'uf2' = UF2 drag-drop (nRF52840). */
+  flashMethod: 'serial' | 'uf2';
+  // Serial-only fields
+  flashSize?: string;
+  flashMode?: string;
+  flashFreq?: string;
+  files?: FirmwareFile[];
+  // UF2-only fields
+  firmwareUrl?: string; // path to .uf2, placeholders: {API_URL}
+  keyUrl?: string;      // placeholders: {API_URL}, {DEVICE_ID}
 }
 
 export const BOARDS: BoardConfig[] = [
@@ -20,6 +26,7 @@ export const BOARDS: BoardConfig[] = [
     id: 'esp32c3',
     label: 'ESP32-C3',
     description: 'SuperMini / RISC-V — bootloader at 0x0',
+    flashMethod: 'serial',
     flashSize: '2MB',
     flashMode: 'dio',
     flashFreq: '80m',
@@ -34,6 +41,7 @@ export const BOARDS: BoardConfig[] = [
     id: 'esp32',
     label: 'ESP32 Classic',
     description: 'Xtensa — bootloader at 0x1000',
+    flashMethod: 'serial',
     flashSize: '4MB',
     flashMode: 'dio',
     flashFreq: '40m',
@@ -43,5 +51,13 @@ export const BOARDS: BoardConfig[] = [
       { path: '/firmware/esp32/openhaystack.bin',      address: 0x10000  },
       { path: '{API_URL}/devices/{DEVICE_ID}/keyfile', address: 0x110000 },
     ],
+  },
+  {
+    id: 'nrf52840',
+    label: 'nRF52840 — Nice!Nano v2',
+    description: 'Nice!Nano v2 only · NOT compatible with XIAO nRF52840 or other nRF52840 boards',
+    flashMethod: 'uf2',
+    firmwareUrl: '/firmware/nrf52840/openhaystack.uf2',
+    keyUrl: '{API_URL}/devices/{DEVICE_ID}/keyfile',
   },
 ];

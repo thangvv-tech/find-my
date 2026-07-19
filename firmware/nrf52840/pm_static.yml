@@ -1,0 +1,22 @@
+# Nice!Nano v2 internal flash layout (1 MiB).
+# Keep this file in lockstep with boards/nice_nano_v2/nice_nano_v2.dts.
+
+softdevice:
+  address: 0x00000
+  size: 0x26000
+
+key:
+  address: 0xA0000
+  size: 0x8000
+
+nvs_storage:
+  address: 0xA8000
+  size: 0x5000
+
+adafruit_reserved:
+  address: 0xAD000
+  size: 0x47000
+
+adafruit_boot:
+  address: 0xF4000
+  size: 0xC000

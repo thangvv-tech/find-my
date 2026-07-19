@@ -35,6 +35,8 @@
     --color-primary-foreground: var(--accent-ink);
     --color-muted: var(--muted);
     --color-muted-foreground: var(--muted-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
 
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
@@ -61,6 +63,8 @@
     --foreground: var(--ink);
     --muted: #f4f4f5; /* zinc-100 */
     --muted-foreground: var(--ink-2);
+    --destructive: #ef4444; /* red-500 */
+    --destructive-foreground: #ffffff;
     --radius: 8px; /* Softer radius */
 }
 
@@ -76,6 +80,8 @@
     --graphite: #000000; /* Pure black for contrast in dark mode */
     --muted: #27272a; /* zinc-800 */
     --muted-foreground: #a1a1aa; /* zinc-400 */
+    --destructive: #7f1d1d; /* red-900 */
+    --destructive-foreground: #fafafa;
 }
 
 @layer base {
@@ -160,4 +166,25 @@
 .sidebar-pane {
     background: var(--paper);
     border-right: 1px solid var(--rule);
+}
+
+/* Custom modern scrollbars */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: var(--rule-2);
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-2);
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-2) transparent;
 }
