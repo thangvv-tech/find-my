@@ -1,15 +1,1 @@
-/* Runtime USB CDC console for direct Web Serial access over USB-C. */
-
-/ {
-	chosen {
-		zephyr,console = &cdc_acm_uart0;
-	};
-};
-
-&usbd {
-	status = "okay";
-
-	cdc_acm_uart0: cdc_acm_uart0 {
-		compatible = "zephyr,cdc-acm-uart";
-	};
-};
+/* No application overlays required for production build. */

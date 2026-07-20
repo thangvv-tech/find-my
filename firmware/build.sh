@@ -69,19 +69,14 @@ case "$TARGET" in
           "$NRF_IMAGE" \
           -- /firmware/nrf52840/docker-build.sh
 
-        # Keep the only nRF52840 artifact consumed by the web flasher in sync.
-        FRONTEND_NRF="$DIR/../frontend/public/firmware/nrf52840"
-        mkdir -p "$FRONTEND_NRF"
-        cp "$DIR/nrf52840/build/zephyr/zephyr.uf2" "$FRONTEND_NRF/openhaystack.uf2"
-        echo "Copied nRF52840 UF2 to $FRONTEND_NRF"
         ;;
       flash)
-        echo "Use the frontend flasher or copy openhaystack.uf2 to the NICENANO drive."
+        echo "Use your flasher tool or copy openhaystack.uf2 to the NICENANO drive."
         exit 2
         ;;
       flash-key)
-        echo "nRF52840 key flashing is performed by the merged UF2 web flow."
-        echo "Use the frontend flasher so the key is written safely at 0xA0000."
+        echo "nRF52840 key flashing is performed by the merged UF2 flow."
+        echo "Use your flasher tool so the key is written safely at 0xA0000."
         exit 2
         ;;
       *)

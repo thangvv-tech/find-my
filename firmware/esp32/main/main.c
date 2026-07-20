@@ -15,6 +15,12 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
+#include "driver/gpio.h"
+
+/* Blue LED on GPIO2 (38-pin DevKit, active HIGH). Drive LOW and hold through
+ * deep sleep so the pin never floats high and lights the LED unintentionally. */
+#define LED_GPIO 2
+#define LED_OFF_LEVEL 0
 
 /* ADC pin for LiPo voltage (GPIO34 = ADC1_CH6 on ESP32 classic).
  * GPIO34 is input-only — ideal for ADC, cannot be driven as output.
@@ -30,9 +36,9 @@
 /* below BAT_MV_LOW → Critical (3) */
 
 /* Advertise for this long each cycle */
-#define ADV_DURATION_MS 2000
+#define ADV_DURATION_MS 300
 /* Deep sleep between cycles (seconds) */
-#define DELAY_IN_S      60
+#define DELAY_IN_S      120
 /* Reuse same key for this many cycles before rotating */
 #define REUSE_CYCLES    30
 
@@ -114,7 +120,7 @@ static uint8_t read_battery_status(void)
      * Using spread as the "circuit present" discriminator is robust across
      * all supply voltages and does not depend on any voltage threshold. */
     int sum = 0, mn = 9999, mx = 0;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 8; i++) {
         int raw = 0;
         adc_oneshot_read(adc_handle, BAT_ADC_CHANNEL, &raw);
         int mv = 0;
@@ -124,7 +130,7 @@ static uint8_t read_battery_status(void)
         if (mv < mn) mn = mv;
         if (mv > mx) mx = mv;
     }
-    int mv_avg = sum / 16;
+    int mv_avg = sum / 8;
     int spread = mx - mn;
 
     if (cali) {
@@ -177,6 +183,12 @@ RTC_DATA_ATTR static uint8_t cycle;
 
 void app_main(void)
 {
+    gpio_reset_pin(LED_GPIO);
+    gpio_set_direction(LED_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(LED_GPIO, LED_OFF_LEVEL);
+    gpio_hold_en(LED_GPIO);
+    gpio_deep_sleep_hold_en();  /* retain LOW through deep sleep */
+
     nvs_flash_init();
 
     esp_bt_controller_config_t bt_cfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
@@ -188,7 +200,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_bluedroid_enable());
 
     ESP_ERROR_CHECK(esp_ble_gap_register_callback(gap_cb));
-    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
+    esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_N0);
 
     s_adv_started = xSemaphoreCreateBinary();
 

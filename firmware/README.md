@@ -1,273 +1,114 @@
-# Find My firmware
+# Find My Firmware
 
-Firmware phát BLE advertisement tương thích Apple Offline Finding cho ba dòng vi điều khiển. Toàn bộ target được build bằng Docker để không phụ thuộc toolchain cài trên máy host.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-## Target được hỗ trợ
+An open-source, Apple Offline Finding (OpenHaystack-compatible) BLE advertiser firmware. This project supports multiple microcontroller platforms and uses a Dockerized toolchain to ensure reproducible builds without complex local environment setup.
 
-| Target | Phần cứng | Framework | Cách flash |
+## Supported Hardware
+
+| Platform | Recommended Board | Framework | Flash Method |
 |---|---|---|---|
-| `esp32c3` | ESP32-C3 SuperMini | ESP-IDF 5.4 | Web Serial / esptool |
-| `esp32` | ESP32 classic 38-pin | ESP-IDF 5.4 | Web Serial / esptool |
-| `nrf52840` | Nice!Nano v2 hoặc nRF52840 ProMicro tương thích | NCS 2.7 / Zephyr 3.6 | Web UF2 qua ổ `NICENANO` |
+| **ESP32-C3** | ESP32-C3 SuperMini | ESP-IDF 5.4 | Serial / esptool |
+| **ESP32** | ESP32 classic 38-pin DevKit | ESP-IDF 5.4 | Serial / esptool |
+| **nRF52840** | Nice!Nano v2 (or ProMicro clones) | NCS 2.7 (Zephyr 3.6) | UF2 Mass Storage |
 
-## Cảnh báo tương thích nRF52840
+> [!CAUTION]
+> **Hardware Compatibility Warning**
+> Flashing firmware onto an unsupported board or a board with a different pin mapping/bootloader may soft-brick your device.
+> - **nRF52840**: The provided image is strictly for the **Nice!Nano v2** (or 100% compatible ProMicro clones) using the Adafruit nRF52 UF2 bootloader (`nRF52840-nicenano`). **Do NOT flash this image on the XIAO nRF52840, nRF52840 DK, or other variants**, as their pin mappings and bootloader offsets differ.
 
-Image nRF52840 chỉ dùng cho board có đầy đủ các đặc điểm sau:
+## Prerequisites
 
-- nRF52840 với pinout Nice!Nano/ProMicro tương thích;
-- Adafruit nRF52 UF2 bootloader nhận diện là `nRF52840-nicenano`;
-- SoftDevice S140 6.1.1 nằm trong vùng boot;
-- application bắt đầu tại `0x26000`;
-- LED trạng thái lập trình được tại P0.15, active-high. Board chính hãng dùng LED xanh; màu LED trên clone có thể khác.
+- **Docker** (or Docker Desktop) installed and running.
+- **Git Bash** (if on Windows) to run the provided shell scripts.
 
-Không flash image này cho XIAO nRF52840, nRF52840 DK hoặc board có bootloader/pin mapping khác.
+## Build Instructions
 
-Thông tin bootloader đã dùng để xác nhận layout:
+All builds run in isolated Docker containers (`espressif/idf` for ESP32 targets and `nordicplayground/nrfconnect-sdk` for nRF52840).
 
-```text
-UF2 Bootloader 0.6.0
-Model: nice!nano
-Board-ID: nRF52840-nicenano
-SoftDevice: S140 version 6.1.1
-```
-
-Bootloader 0.6.0 chỉ nhận application UF2 block dưới `0xAD000`. Vì vậy key và NVS bắt buộc phải nằm dưới giới hạn này; đặt key tại `0xE0000` sẽ khiến bootloader bỏ qua block key và không đánh dấu application hợp lệ.
-
-## Cấu trúc thư mục
-
-```text
-firmware/
-├── build.sh
-├── with_key.csv
-├── esp32/
-├── esp32c3/
-└── nrf52840/
-    ├── CMakeLists.txt
-    ├── app.overlay
-    ├── docker-build.sh
-    ├── pm_static.yml
-    ├── prj.conf
-    ├── src/main.c
-    └── boards/nice_nano_v2/
-        ├── board.yml
-        ├── Kconfig.nice_nano_v2
-        ├── nice_nano_v2.dts
-        └── nice_nano_v2_defconfig
-```
-
-Các file nRF52840 có trách nhiệm riêng biệt:
-
-| File | Chức năng |
-|---|---|
-| `src/main.c` | Đọc key, quản lý identity, quảng bá BLE và lưu key index vào NVS |
-| `prj.conf` | Bluetooth broadcaster, flash/NVS, USB CDC và logging |
-| `app.overlay` | Tạo USB CDC ACM console |
-| `pm_static.yml` | Khóa layout Partition Manager |
-| `nice_nano_v2.dts` | Phần cứng, LED và fixed partitions |
-| `nice_nano_v2_defconfig` | Offset UF2, RC clock và cấu hình board tối thiểu |
-| `docker-build.sh` | Pristine build bên trong NCS container |
-
-## Thiết kế nRF52840
-
-- S140/MBR vẫn được giữ nguyên trong vùng `0x00000–0x25FFF` nhưng không chạy BLE cho application.
-- Application dùng Zephyr Software Link Layer (`BT_LL_SW_SPLIT`), không dùng MPSL runtime.
-- Clock 32.768 kHz dùng RC nội có calibration và độ chính xác cấu hình 500 ppm. Cấu hình này chạy được cả trên clone không có low-frequency crystal ngoài.
-- USB CDC được bật lúc runtime để xem log trực tiếp bằng Web Serial.
-- LED trạng thái P0.15 được drive LOW ngay khi application bắt đầu; firmware không có logic nhấp nháy LED. Không nhận diện chức năng LED chỉ bằng màu vì một số board clone lắp màu ngược với Nice!Nano chính hãng.
-- Battery status hiện báo cố định `Full/OK` vì mạch đo pin khác nhau giữa board thật và clone.
-
-## Flash layout nRF52840
-
-Layout được định nghĩa đồng thời trong `boards/nice_nano_v2/nice_nano_v2.dts` và `pm_static.yml`.
-
-| Partition | Offset | End | Size | Chức năng |
-|---|---:|---:|---:|---|
-| SoftDevice/MBR | `0x00000` | `0x25FFF` | 152 KB | Vùng boot được bảo vệ |
-| Application | `0x26000` | `0x9FFFF` | 488 KB | Zephyr firmware |
-| Key | `0xA0000` | `0xA7FFF` | 32 KB | Public keys |
-| NVS | `0xA8000` | `0xACFFF` | 20 KB | Key index hiện tại |
-| Adafruit reserved | `0xAD000` | `0xF3FFF` | 284 KB | Không được ghi bởi application UF2 |
-| Adafruit bootloader | `0xF4000` | `0xFFFFF` | 48 KB | UF2 bootloader và settings |
-
-## Định dạng key file
-
-Key file dùng chung định dạng:
-
-```text
-byte 0      : số lượng key (1–200)
-byte 1..N   : mỗi public key dài 28 byte
-total size  : 1 + key_count * 28
-```
-
-Ví dụ 50 key có kích thước `1 + 50 * 28 = 1401` byte và được web flasher chuyển thành 6 UF2 block tại `0xA0000`.
-
-## Build bằng Docker
-
-Chạy từ thư mục `firmware`:
+Run the unified `build.sh` script from the `firmware/` directory:
 
 ```bash
-# Windows Git Bash cần tắt path conversion khi mount volume Docker
-MSYS_NO_PATHCONV=1 ./build.sh esp32c3 build
-MSYS_NO_PATHCONV=1 ./build.sh esp32 build
-MSYS_NO_PATHCONV=1 ./build.sh nrf52840 build
-```
+# For ESP32-C3
+./build.sh esp32c3 build
 
-Có thể chỉ định board nRF rõ ràng:
+# For ESP32 classic
+./build.sh esp32 build
+
+# For nRF52840
+./build.sh nrf52840 build
+```
+*(Note for Windows users: if using Git Bash, prefix commands with `MSYS_NO_PATHCONV=1` to prevent path translation issues, e.g., `MSYS_NO_PATHCONV=1 ./build.sh esp32c3 build`)*
+
+### Build Artifacts
+
+Upon a successful build, the compiled firmware binaries will be generated in their respective target directories:
+- **ESP32-C3**: `esp32c3/build/openhaystack.bin` (along with `bootloader/bootloader.bin` and `partition_table/partition-table.bin`)
+- **ESP32**: `esp32/build/openhaystack.bin` (along with `bootloader/bootloader.bin` and `partition_table/partition-table.bin`)
+- **nRF52840**: `nrf52840/build/zephyr/zephyr.uf2`
+
+## Flashing Instructions
+
+### ESP32 / ESP32-C3
+
+You can flash the firmware directly via the build script using esptool. Connect your board via USB and specify the serial port:
 
 ```bash
-BOARD=nice_nano_v2/nrf52840 \
-MSYS_NO_PATHCONV=1 ./build.sh nrf52840 build
+# Replace /dev/ttyUSB0 with your actual port (e.g., COM3 on Windows)
+./build.sh esp32c3 flash /dev/ttyUSB0
+./build.sh esp32 flash /dev/ttyUSB0
 ```
 
-Build nRF52840 luôn dùng `--pristine=always`. Khi build thành công, script chỉ copy artifact mà frontend thực sự sử dụng:
-
-```text
-frontend/public/firmware/nrf52840/openhaystack.uf2
-```
-
-HEX, BIN và merged HEX vẫn có thể xuất hiện trong thư mục build của Zephyr nhưng không được copy vào frontend vì web flasher không sử dụng chúng.
-
-ESP32 artifact có thể copy sau khi build:
+**Flashing the Key Partition:**
+The ESP32 firmware expects your OpenHaystack public keys to be located at `0x110000` (defined in `with_key.csv`). You must flash a generated binary key file separately:
 
 ```bash
-cp esp32c3/build/bootloader/bootloader.bin \
-   ../frontend/public/firmware/esp32c3/
-cp esp32c3/build/partition_table/partition-table.bin \
-   ../frontend/public/firmware/esp32c3/
-cp esp32c3/build/openhaystack.bin \
-   ../frontend/public/firmware/esp32c3/
-
-cp esp32/build/bootloader/bootloader.bin \
-   ../frontend/public/firmware/esp32/
-cp esp32/build/partition_table/partition-table.bin \
-   ../frontend/public/firmware/esp32/
-cp esp32/build/openhaystack.bin \
-   ../frontend/public/firmware/esp32/
+./build.sh esp32c3 flash-key /dev/ttyUSB0 /path/to/keys.bin
 ```
 
-## Flash nRF52840 trên web
+### nRF52840
 
-Luồng nRF52840 không tải merged UF2 về máy người dùng:
+The nRF52840 firmware uses the Adafruit nRF52 UF2 bootloader.
 
-1. Chạm nhanh `RST` với `GND` hai lần để mở bootloader.
-2. Chờ ổ `NICENANO` xuất hiện.
-3. Trong frontend, chọn board nRF52840 và bắt đầu flash.
-4. Chọn thư mục gốc của ổ `NICENANO` khi trình duyệt yêu cầu.
-5. Frontend fetch firmware và key vào bộ nhớ, kiểm tra định dạng rồi tạo merged UF2.
-6. Frontend ghi trực tiếp các UF2 block vào ổ dưới tên `OPENHAY.TXT`.
-7. Bootloader nhận block theo nội dung, không phụ thuộc phần mở rộng file.
-8. Khi nhận đủ block, `NICENANO` tự ngắt và board reboot.
+1. Connect the board via USB.
+2. Double-tap the `RST` pin to `GND` to enter the bootloader.
+3. A mass storage drive named `NICENANO` will appear on your computer.
+4. Drag and drop the generated `zephyr.uf2` file into the `NICENANO` drive.
+5. *(Note: To function correctly, you must also write your public keys to the key partition at `0xA0000`. This is typically handled via a custom flasher tool that merges the application UF2 and the key UF2 blocks).*
 
-Bootloader 0.6.0 có thể ngắt ổ ngay trước khi Chrome hoàn tất `close()`. Web flasher chỉ coi lỗi Safe Browsing/device disconnected là thành công khi thao tác ghi đã bắt đầu; các lỗi xảy ra trước khi ghi vẫn được báo là lỗi thật.
+## Technical Details
 
-Log web dự kiến với 50 key:
+### Advertising Protocol & Payload
+
+The firmware broadcasts a 31-byte Apple Offline Finding BLE payload:
 
 ```text
-Downloading firmware...
-Downloading key file...
-  keys: 1401 bytes → 50 key(s)
-  key target: 0xA0000 (bootloader limit 0xAD000)
-Building merged UF2 (firmware + key partition)...
-  total blocks: 400 (200.0 KB)
-Waiting for drive selection...
-Writing UF2 to drive...
-UF2 payload sent; NICENANO disconnected while rebooting.
-Flash completed successfully.
+[0]    0x1E (AD length: 30)
+[1]    0xFF (Manufacturer Specific Data)
+[2-3]  0x4C 0x00 (Apple Company ID)
+[4-5]  0x12 0x19 (Offline Finding type + length)
+[6]    Status byte (Battery level in bits 7:6)
+[7-28] Public Key [bytes 6..27] (22 bytes)
+[29]   Hint Byte (Public Key [byte 0] >> 6)
+[30]   0x00 (Padding)
 ```
 
-## Serial Monitor
+**MAC Address Spoofing:** The BLE MAC address is a Static Random Address derived directly from the first 6 bytes of the current public key, with the top 2 bits of the first byte forced to `11` (`0xC0`).
 
-Application expose USB CDC console. Chọn cổng `OpenHaystack NiceNano` trong Serial Monitor; giá trị 115200 baud được dùng ở giao diện nhưng USB CDC không phụ thuộc baud vật lý.
+### Runtime Cycle & Key Rotation
 
-Log boot thành công:
+- **Advertising Interval:** 20 ms (tightest standard interval for fast detection).
+- **Active Duration:** The device broadcasts for **300 ms** per cycle.
+- **Sleep Duration:** Between broadcasts, the device sleeps for **120 seconds** to save power (using Deep Sleep on ESP32, and `k_sleep` on Zephyr/nRF52840).
+- **Key Rotation:** A single key is reused for **30 cycles** (60 minutes). After 30 cycles, the key index increments. The current key index survives power cycles by being stored in RTC memory (ESP32) or NVS flash (nRF52).
 
-```text
-*** Booting nRF Connect SDK v2.7.0 ***
-*** Using Zephyr OS v3.6.99 ***
-<inf> openhaystack: OpenHaystack starting on Nice!Nano v2
-<inf> fs_nvs: 5 Sectors of 4096 bytes
-<inf> openhaystack: Bluetooth ready; 50 key(s), starting at 27
-<inf> openhaystack: Advertising key 28/50
-```
+### Smart Battery Detection (ESP32 / ESP32-C3)
 
-Nếu đã có dòng `Bluetooth ready`, USB, NVS, key partition và BLE controller đều đã khởi tạo thành công.
+The ESP32 variants use an ADC spread-detection algorithm to determine if a battery is actually connected:
+- The firmware takes multiple ADC samples and calculates the voltage spread (`max - min`).
+- If a 100k/100k voltage divider is wired to a LiPo battery, the DC voltage is stable (tight spread). The firmware then maps the voltage to 4 levels: Full (≥4.1V), Medium (≥3.6V), Low (≥3.15V), and Critical (<3.15V).
+- If the device is powered purely by USB (no battery/divider connected), the ADC pin floats and picks up board noise (wide spread > 150mV). The firmware detects this and automatically reports the battery as **Full** without needing physical pull-up resistors.
 
-## Hoạt động runtime nRF52840
+## License
 
-- Chọn ngẫu nhiên một key hợp lệ ở lần chạy đầu.
-- Quảng bá key trong 2 giây.
-- Nghỉ 60 giây giữa các lần quảng bá.
-- Dùng lại key 30 chu kỳ rồi chuyển sang key tiếp theo, xấp xỉ 30 phút.
-- Chỉ ghi key index vào NVS khi khởi tạo hoặc đổi key để giảm flash wear.
-- BLE identity được cập nhật cùng public key khi đổi key.
-
-## ESP32 flash và key partition
-
-Flash trực tiếp bằng script:
-
-```bash
-MSYS_NO_PATHCONV=1 ./build.sh esp32c3 flash /dev/ttyUSB0
-MSYS_NO_PATHCONV=1 ./build.sh esp32 flash /dev/ttyUSB0
-
-MSYS_NO_PATHCONV=1 ./build.sh esp32c3 flash-key \
-  /dev/ttyUSB0 ./path/to/keys.bin
-```
-
-ESP32 và ESP32-C3 dùng `with_key.csv`:
-
-| Partition | Offset | Size |
-|---|---:|---:|
-| NVS | `0x9000` | 24 KB |
-| PHY init | `0xF000` | 4 KB |
-| Factory application | `0x10000` | 1 MB |
-| Key | `0x110000` | 32 KB |
-
-## Battery
-
-| Target | ADC pin | Ghi chú |
-|---|---|---|
-| ESP32-C3 | GPIO3 | Cần divider 100 kΩ / 100 kΩ |
-| ESP32 | GPIO34 | Cần divider 100 kΩ / 100 kΩ |
-| nRF52840 | Tắt | Báo cố định `Full/OK` |
-
-Nice!Nano v2 chính hãng có hai LED khác nhau: LED trạng thái `D3 BLUE` nối P0.15 và LED sạc `D2 ORANGE` nối trực tiếp chân `CHG` của IC BQ24075. Firmware chỉ tắt được LED P0.15. Trên board ProMicro clone, màu của hai LED có thể bị đổi; cần xác định theo hành vi chứ không theo màu.
-
-LED nối `CHG` chỉ được cấp khi có nguồn USB và firmware không thể điều khiển. Nếu LED này nháy đều khoảng 2 Hz, BQ24075 đang báo lỗi charge/safety timer; kiểm tra pin LiPo, cực pin, điện áp pin và nhiệt độ IC sạc. Khi rút USB, LED `CHG` phải tắt và không tiêu thụ pin.
-
-Mạch divider cho ESP32:
-
-```text
-VBAT ── 100 kΩ ──┬── BAT_ADC_PIN
-                 │
-               100 kΩ
-                 │
-                GND
-```
-
-## Xử lý sự cố nRF52840
-
-### LED trạng thái nhấp nháy và không có Serial
-
-Board vẫn đang ở bootloader hoặc bootloader chưa đánh dấu application hợp lệ. Kiểm tra log web phải có:
-
-```text
-key target: 0xA0000 (bootloader limit 0xAD000)
-```
-
-Không dùng firmware/key layout cũ tại `0xE0000` với bootloader 0.6.0.
-
-Nếu Serial vẫn chạy, có dòng `Bluetooth ready` và thiết bị vẫn có report thì application không bị kẹt trong bootloader. Khi P0.15 đã tắt nhưng LED còn lại chỉ nháy lúc cắm USB, đó là LED `CHG` phần cứng; không thể tắt bằng firmware.
-
-### Ổ NICENANO biến mất khi đang ghi
-
-Đây là hành vi thành công bình thường: bootloader đã nhận đủ UF2 block và reboot board.
-
-### Có Serial nhưng không quảng bá
-
-Chờ ít nhất vài giây sau dòng `Bluetooth ready`. Dòng tiếp theo phải là:
-
-```text
-<inf> openhaystack: Advertising key .../...
-```
-
-Nếu không có, giữ nguyên kết nối Serial và thu thập toàn bộ log sau `Bluetooth ready`.
+This project is open-source under the MIT License.
