@@ -1,4 +1,5 @@
 import { ESPLoader, Transport } from 'esptool-js';
+import client from './api/client';
 
 // Type definitions for untyped esptool-js module
 type IESPLoader = {
@@ -51,9 +52,16 @@ export async function flashESP32(
 
         for (const file of firmwareFiles) {
             onLog(`Downloading ${file.path}...`);
-            const res = await fetch(file.path);
-            if (!res.ok) throw new Error(`Failed to load ${file.path}: ${res.status}`);
-            const arrayBuffer = await res.arrayBuffer();
+            let arrayBuffer: ArrayBuffer;
+            if (file.path.startsWith('api:')) {
+                const apiPath = file.path.slice(4); // strip 'api:' prefix
+                const res = await client.get<ArrayBuffer>(apiPath, { responseType: 'arraybuffer' });
+                arrayBuffer = res.data;
+            } else {
+                const res = await fetch(file.path);
+                if (!res.ok) throw new Error(`Failed to load ${file.path}: ${res.status}`);
+                arrayBuffer = await res.arrayBuffer();
+            }
             const bytes = new Uint8Array(arrayBuffer);
             const hexHeader = Array.from(bytes.slice(0, 16))
                 .map((b) => b.toString(16).padStart(2, '0'))

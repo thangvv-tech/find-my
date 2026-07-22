@@ -1,5 +1,5 @@
 export interface FirmwareFile {
-    /** URL path. Placeholders: {API_URL}, {DEVICE_ID} */
+    /** URL path. Placeholders: {DEVICE_ID}. Prefix with 'api:' for authenticated backend requests (e.g. 'api:/devices/{DEVICE_ID}/keyfile'). */
     path: string;
     address: number;
 }
@@ -17,8 +17,8 @@ export interface BoardConfig {
     flashFreq?: string;
     files?: FirmwareFile[];
     // UF2-only fields
-    firmwareUrl?: string; // path to .uf2, placeholders: {API_URL}
-    keyUrl?: string; // placeholders: {API_URL}, {DEVICE_ID}
+    firmwareUrl?: string; // path to .uf2 (public asset)
+    keyUrl?: string; // placeholders: {DEVICE_ID}, fetched via authenticated client
 }
 
 export const BOARDS: BoardConfig[] = [
@@ -34,7 +34,7 @@ export const BOARDS: BoardConfig[] = [
             { path: '/firmware/esp32c3/bootloader.bin', address: 0x00000 },
             { path: '/firmware/esp32c3/partition-table.bin', address: 0x08000 },
             { path: '/firmware/esp32c3/openhaystack.bin', address: 0x10000 },
-            { path: '{API_URL}/devices/{DEVICE_ID}/keyfile', address: 0x110000 },
+            { path: 'api:/devices/{DEVICE_ID}/keyfile', address: 0x110000 },
         ],
     },
     {
@@ -49,7 +49,7 @@ export const BOARDS: BoardConfig[] = [
             { path: '/firmware/esp32/bootloader.bin', address: 0x01000 },
             { path: '/firmware/esp32/partition-table.bin', address: 0x08000 },
             { path: '/firmware/esp32/openhaystack.bin', address: 0x10000 },
-            { path: '{API_URL}/devices/{DEVICE_ID}/keyfile', address: 0x110000 },
+            { path: 'api:/devices/{DEVICE_ID}/keyfile', address: 0x110000 },
         ],
     },
     {
@@ -59,6 +59,6 @@ export const BOARDS: BoardConfig[] = [
             'Nice!Nano v2 only · NOT compatible with XIAO nRF52840 or other nRF52840 boards',
         flashMethod: 'uf2',
         firmwareUrl: '/firmware/nrf52840/openhaystack.uf2',
-        keyUrl: '{API_URL}/devices/{DEVICE_ID}/keyfile',
+        keyUrl: '/devices/{DEVICE_ID}/keyfile',
     },
 ];

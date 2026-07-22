@@ -113,17 +113,20 @@ function serializeUF2(blocks: UF2Block[]): Uint8Array {
 
 export interface FlashNRFOptions {
     firmwareUrl: string; // e.g. '/firmware/nrf52840/openhaystack.uf2'
-    keyUrl: string; // e.g. 'http://localhost:5000/devices/<id>/keyfile'
+    keyPath: string; // e.g. '/devices/<id>/keyfile' — relative path, fetched via axios client
     onLog: (msg: string) => void;
     onProgress: (pct: number) => void;
 }
 
 export async function flashNRF52840(opts: FlashNRFOptions): Promise<void> {
-    const { firmwareUrl, keyUrl, onLog, onProgress } = opts;
+    const { firmwareUrl, keyPath, onLog, onProgress } = opts;
+
+    // Lazy-import to avoid pulling client into non-browser contexts
+    const { default: client } = await import('./api/client');
 
     onProgress(0);
 
-    // 1. Fetch firmware UF2
+    // 1. Fetch firmware UF2 (public asset — no auth needed)
     onLog('Downloading firmware...');
     const fwRes = await fetch(firmwareUrl, { cache: 'no-store' });
     if (!fwRes.ok) throw new Error(`Firmware download failed: ${fwRes.status}`);
@@ -132,11 +135,10 @@ export async function flashNRF52840(opts: FlashNRFOptions): Promise<void> {
 
     onProgress(20);
 
-    // 2. Fetch key binary
+    // 2. Fetch key binary via authenticated axios client
     onLog('Downloading key file...');
-    const keyRes = await fetch(keyUrl);
-    if (!keyRes.ok) throw new Error(`Key download failed: ${keyRes.status}`);
-    const keyBuf = await keyRes.arrayBuffer();
+    const keyRes = await client.get<ArrayBuffer>(keyPath, { responseType: 'arraybuffer' });
+    const keyBuf = keyRes.data;
     const keyBytes = new Uint8Array(keyBuf);
     const keyCount = keyBytes[0] ?? 0;
     if (

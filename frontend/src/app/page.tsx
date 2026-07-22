@@ -397,7 +397,7 @@ function DashboardContent() {
                                 </div>
                                 <h3 className="font-medium text-ink tracking-tight">Device not found</h3>
                                 <p className="text-sm text-ink-2 mt-2 mb-6 max-w-[200px] leading-relaxed">
-                                    This device doesn't exist or you don't have access.
+                                    This device does not exist or you do not have access.
                                 </p>
                                 <button
                                     type="button"

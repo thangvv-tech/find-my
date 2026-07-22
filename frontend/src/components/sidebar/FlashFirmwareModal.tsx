@@ -17,6 +17,7 @@ import {
     FolderOpen,
 } from 'lucide-react';
 import { Device } from '@/types';
+import dayjs from 'dayjs';
 import { flashESP32 } from '@/lib/esptool';
 import { flashNRF52840 } from '@/lib/nrfdfu';
 import { BOARDS, BoardConfig } from '@/config/boards';
@@ -70,19 +71,17 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
         setProgress(0);
         setIsFlashing(true);
 
-        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+        const t = dayjs().valueOf();
 
         try {
             if (selectedBoard.flashMethod === 'uf2') {
                 /* ── nRF52840 UF2 path ─────────────────────────────────── */
                 const firmwareUrl = selectedBoard.firmwareUrl!;
-                const keyUrl = selectedBoard
-                    .keyUrl!.replace('{API_URL}', API_URL)
-                    .replace('{DEVICE_ID}', device.id);
+                const keyPath = selectedBoard.keyUrl!.replace('{DEVICE_ID}', device.id);
 
                 await flashNRF52840({
                     firmwareUrl,
-                    keyUrl,
+                    keyPath,
                     onLog: addLog,
                     onProgress: setProgress,
                 });
@@ -94,12 +93,12 @@ export function FlashFirmwareModal({ open, onOpenChange, device }: FlashFirmware
                 const port = await navigator.serial.requestPort();
                 addLog('USB port selected, preparing...');
 
-                const t = Date.now();
                 const files = (selectedBoard.files ?? []).map((f) => ({
                     address: f.address,
+                    // 'api:' prefix → fetched via authenticated client; others are public assets
                     path:
-                        f.path.replace('{API_URL}', API_URL).replace('{DEVICE_ID}', device.id) +
-                        `?t=${t}`,
+                        f.path.replace('{DEVICE_ID}', device.id) +
+                        (f.path.startsWith('api:') ? '' : `?t=${t}`),
                 }));
 
                 await flashESP32(port, files, addLog, setProgress, {
