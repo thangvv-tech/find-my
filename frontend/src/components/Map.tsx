@@ -166,58 +166,62 @@ export default React.memo(function TrackerMap({
             onLoad={() => setMapLoaded(true)}
             onZoomEnd={(e) => setCurrentZoom(e.viewState.zoom)}
             initialViewState={initialViewState}
-            mapStyle={theme === 'dark' ? "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json" : "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"}
+            mapStyle={
+                theme === 'dark'
+                    ? 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+                    : 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
+            }
             style={{ width: '100%', height: '100%' }}
         >
             <NavigationControl position="bottom-right" />
 
             {/* Draw Path (Always mount Source to prevent WebGL stutter, pass empty features when hidden) */}
             <Source id="route" type="geojson" data={geojson as GeoJSON.FeatureCollection}>
-                    {/* Glow Layer */}
-                    <Layer
-                        id="route-glow"
-                        type="line"
-                        paint={{
-                            'line-color': activeColor,
-                            'line-width': 12,
-                            'line-blur': 8,
-                            'line-opacity': 0.3,
-                        }}
-                        layout={{
-                            'line-join': 'round',
-                            'line-cap': 'round',
-                        }}
-                    />
-                    {/* Inner Thick Layer */}
-                    <Layer
-                        id="route-inner-glow"
-                        type="line"
-                        paint={{
-                            'line-color': activeColor,
-                            'line-width': 6,
-                            'line-blur': 2,
-                            'line-opacity': 0.6,
-                        }}
-                        layout={{
-                            'line-join': 'round',
-                            'line-cap': 'round',
-                        }}
-                    />
-                    {/* Core Line Layer */}
-                    <Layer
-                        id="route-line"
-                        type="line"
-                        paint={{
-                            'line-color': activeColor,
-                            'line-width': 3,
-                            'line-opacity': 1.0,
-                        }}
-                        layout={{
-                            'line-join': 'round',
-                            'line-cap': 'round',
-                        }}
-                    />
-                </Source>
+                {/* Glow Layer */}
+                <Layer
+                    id="route-glow"
+                    type="line"
+                    paint={{
+                        'line-color': activeColor,
+                        'line-width': 12,
+                        'line-blur': 8,
+                        'line-opacity': 0.3,
+                    }}
+                    layout={{
+                        'line-join': 'round',
+                        'line-cap': 'round',
+                    }}
+                />
+                {/* Inner Thick Layer */}
+                <Layer
+                    id="route-inner-glow"
+                    type="line"
+                    paint={{
+                        'line-color': activeColor,
+                        'line-width': 6,
+                        'line-blur': 2,
+                        'line-opacity': 0.6,
+                    }}
+                    layout={{
+                        'line-join': 'round',
+                        'line-cap': 'round',
+                    }}
+                />
+                {/* Core Line Layer */}
+                <Layer
+                    id="route-line"
+                    type="line"
+                    paint={{
+                        'line-color': activeColor,
+                        'line-width': 3,
+                        'line-opacity': 1.0,
+                    }}
+                    layout={{
+                        'line-join': 'round',
+                        'line-cap': 'round',
+                    }}
+                />
+            </Source>
 
             {/* Overview Mode: Draw Device Markers (Always in DOM to prevent mount stutter, hide via opacity) */}
             {(() => {
@@ -229,18 +233,21 @@ export default React.memo(function TrackerMap({
                 const groups: Device[][] = [];
                 devices
                     .filter((d) => d.latestLat != null && d.latestLon != null)
-                    .forEach(dev => {
-                        const group = groups.find(g => 
-                            Math.abs(g[0].latestLat! - dev.latestLat!) < threshold && 
-                            Math.abs(g[0].latestLon! - dev.latestLon!) < threshold
+                    .forEach((dev) => {
+                        const group = groups.find(
+                            (g) =>
+                                Math.abs(g[0].latestLat! - dev.latestLat!) < threshold &&
+                                Math.abs(g[0].latestLon! - dev.latestLon!) < threshold,
                         );
                         if (group) group.push(dev);
                         else groups.push([dev]);
                     });
 
                 return groups.map((group, groupIdx) => {
-                    const centerLat = group.reduce((sum, d) => sum + d.latestLat!, 0) / group.length;
-                    const centerLon = group.reduce((sum, d) => sum + d.latestLon!, 0) / group.length;
+                    const centerLat =
+                        group.reduce((sum, d) => sum + d.latestLat!, 0) / group.length;
+                    const centerLon =
+                        group.reduce((sum, d) => sum + d.latestLon!, 0) / group.length;
 
                     if (group.length === 1) {
                         const dev = group[0];
@@ -257,18 +264,19 @@ export default React.memo(function TrackerMap({
                                     if (onDeviceMarkerClick) onDeviceMarkerClick(dev.id);
                                 }}
                             >
-                                <div 
+                                <div
                                     className="relative flex flex-col items-center group/marker cursor-pointer hover:scale-110 hover:z-50 transition-transform origin-bottom"
                                     style={{
                                         opacity: isOverview ? 1 : 0,
                                         pointerEvents: isOverview ? 'auto' : 'none',
-                                        transform: isOverview ? 'scale(1)' : 'scale(0.8)'
+                                        transform: isOverview ? 'scale(1)' : 'scale(0.8)',
                                     }}
                                 >
                                     <div
                                         className="relative p-2.5 rounded-full text-white shadow-lg z-10"
                                         style={{
-                                            backgroundColor: dev.color || THEME.colors.deviceDefault,
+                                            backgroundColor:
+                                                dev.color || THEME.colors.deviceDefault,
                                             boxShadow: `0 4px 14px ${dev.color || THEME.colors.deviceDefault}66`,
                                         }}
                                     >
@@ -282,21 +290,36 @@ export default React.memo(function TrackerMap({
                                     />
                                     <div className="absolute bottom-full mb-2 hidden group-hover/marker:block w-max bg-paper border border-rule rounded-lg shadow-xl shadow-black/10 dark:shadow-black/50 z-[100] overflow-hidden">
                                         <div className="px-3 py-2 bg-muted border-b border-rule flex items-center justify-between gap-3">
-                                            <span className="font-medium text-sm text-ink">{dev.name}</span>
+                                            <span className="font-medium text-sm text-ink">
+                                                {dev.name}
+                                            </span>
                                             <span className="font-mono bg-paper px-1.5 py-0.5 border border-rule rounded text-[10px] text-ink">
                                                 {dev.code || dev.id.split('-').pop()}
                                             </span>
                                         </div>
                                         <div className="px-3 py-2 flex flex-col gap-1 text-xs text-muted-foreground">
                                             <div className="flex items-center gap-3">
-                                                <div className={`flex items-center gap-1 font-mono ${getBatteryColor(dev.batteryStatus || 'full')}`}>
-                                                    {getBatteryIcon(dev.batteryStatus || 'full', { size: 14 })}
+                                                <div
+                                                    className={`flex items-center gap-1 font-mono ${getBatteryColor(dev.batteryStatus || 'full')}`}
+                                                >
+                                                    {getBatteryIcon(dev.batteryStatus || 'full', {
+                                                        size: 14,
+                                                    })}
                                                 </div>
                                                 {typeof dev.latestAcc === 'number' && (
-                                                    <span className="font-mono text-[11px]">±{Math.round(dev.latestAcc)}m</span>
+                                                    <span className="font-mono text-[11px]">
+                                                        ±{Math.round(dev.latestAcc)}m
+                                                    </span>
                                                 )}
                                             </div>
-                                            <span className="font-mono">Last seen: {dev.latestReportAt ? dayjs(dev.latestReportAt).format('HH:mm:ss DD/MM') : 'Unknown'}</span>
+                                            <span className="font-mono">
+                                                Last seen:{' '}
+                                                {dev.latestReportAt
+                                                    ? dayjs(dev.latestReportAt).format(
+                                                          'HH:mm:ss DD/MM',
+                                                      )
+                                                    : 'Unknown'}
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
@@ -319,11 +342,11 @@ export default React.memo(function TrackerMap({
                                 mapRef.current?.flyTo({
                                     center: [centerLon, centerLat],
                                     zoom: currentZoom + 3,
-                                    duration: 800
+                                    duration: 800,
                                 });
                             }}
                         >
-                            <div 
+                            <div
                                 className="relative flex flex-col items-center group/cluster cursor-pointer hover:scale-110 transition-transform origin-bottom z-50"
                                 style={{
                                     opacity: isOverview ? 1 : 0,
@@ -347,8 +370,7 @@ export default React.memo(function TrackerMap({
             {!isOverview &&
                 reports.map((report, index) => {
                     const isLatest = index === 0;
-                    const isFocused =
-                        focusedLocation && focusedLocation.startAt === report.startAt;
+                    const isFocused = focusedLocation && focusedLocation.startAt === report.startAt;
 
                     return (
                         <Marker
@@ -376,7 +398,10 @@ export default React.memo(function TrackerMap({
                                         className={`relative p-2 rounded-full shadow-lg flex items-center justify-center transition-all text-white ${!isFocused && !isLatest ? 'border-[1.5px] border-paper shadow-black/20' : ''}`}
                                         style={{
                                             backgroundColor: activeColor,
-                                            boxShadow: isFocused || isLatest ? `0 0 15px ${activeColor}80` : undefined,
+                                            boxShadow:
+                                                isFocused || isLatest
+                                                    ? `0 0 15px ${activeColor}80`
+                                                    : undefined,
                                         }}
                                     >
                                         {isFocused || isLatest
@@ -393,29 +418,42 @@ export default React.memo(function TrackerMap({
                                 {/* Tooltip on hover */}
                                 <div className="absolute bottom-full mb-2 hidden group-hover:block w-max min-w-[130px] bg-paper border border-rule text-xs p-2 rounded-lg shadow-xl shadow-black/10 dark:shadow-black/50 z-50 text-ink">
                                     <div className="font-semibold text-ink border-b border-rule pb-1.5 mb-1.5 flex items-center justify-between gap-3">
-                                        <span className="font-mono">±{Math.round(report.acc)}m</span>
-                                        <span className={`flex items-center gap-1 font-mono ${getBatteryColor(report.batteryStatus || 'full')}`}>
-                                            {getBatteryIcon(report.batteryStatus || 'full', { size: 12 })}
+                                        <span className="font-mono">
+                                            ±{Math.round(report.acc)}m
+                                        </span>
+                                        <span
+                                            className={`flex items-center gap-1 font-mono ${getBatteryColor(report.batteryStatus || 'full')}`}
+                                        >
+                                            {getBatteryIcon(report.batteryStatus || 'full', {
+                                                size: 12,
+                                            })}
                                         </span>
                                     </div>
-                                    
+
                                     <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[11px]">
                                         <span className="text-muted-foreground">Start</span>
                                         <span className="text-ink font-mono">
                                             {dayjs(report.startAt).format('DD/MM/YYYY HH:mm:ss')}
                                         </span>
-                                        
+
                                         {!isLatest && report.endAt && (
                                             <>
                                                 <span className="text-muted-foreground">End</span>
                                                 <span className="text-ink font-mono">
-                                                    {dayjs(report.endAt).format('DD/MM/YYYY HH:mm:ss')}
+                                                    {dayjs(report.endAt).format(
+                                                        'DD/MM/YYYY HH:mm:ss',
+                                                    )}
                                                 </span>
                                                 <span className="text-muted-foreground">Dur.</span>
                                                 <span className="text-ink font-mono">
                                                     {(() => {
-                                                        const diff = dayjs(report.endAt).diff(report.startAt, 'minute');
-                                                        return diff < 60 ? `${diff}m` : `${Math.floor(diff / 60)}h ${diff % 60}m`;
+                                                        const diff = dayjs(report.endAt).diff(
+                                                            report.startAt,
+                                                            'minute',
+                                                        );
+                                                        return diff < 60
+                                                            ? `${diff}m`
+                                                            : `${Math.floor(diff / 60)}h ${diff % 60}m`;
                                                     })()}
                                                 </span>
                                             </>
@@ -423,7 +461,9 @@ export default React.memo(function TrackerMap({
 
                                         {isLatest && (
                                             <>
-                                                <span className="text-muted-foreground">Status</span>
+                                                <span className="text-muted-foreground">
+                                                    Status
+                                                </span>
                                                 <span className="text-emerald-500 font-medium font-mono">
                                                     Active Now
                                                 </span>

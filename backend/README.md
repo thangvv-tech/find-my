@@ -30,7 +30,7 @@ docker build -t find-my-backend -f backend/Dockerfile .
 docker run --env-file backend/.env -p 5000:5000 find-my-backend
 ```
 
-*Note: You still need PostgreSQL and Valkey running (you can use `docker-compose up -d` in this directory to spin them up).*
+_Note: You still need PostgreSQL and Valkey running (you can use `docker-compose up -d` in this directory to spin them up)._
 
 ## Running Locally
 

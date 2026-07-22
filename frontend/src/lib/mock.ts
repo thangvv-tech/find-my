@@ -8,7 +8,7 @@ export function getDeviceSeed(id: string) {
 }
 
 export function getMockDeviceBaseLocation(id: string) {
-    if (id === 'dev-001') return { lat: 40.7128, lng: -74.0060 }; // New York
+    if (id === 'dev-001') return { lat: 40.7128, lng: -74.006 }; // New York
     if (id === 'dev-002') return { lat: 48.8566, lng: 2.3522 }; // Paris
     if (id === 'dev-003') return { lat: 35.6762, lng: 139.6503 }; // Tokyo
 

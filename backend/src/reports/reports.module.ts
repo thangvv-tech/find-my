@@ -5,6 +5,7 @@ import { ReportsController } from './reports.controller';
 import { ReportsService } from './reports.service';
 import { ReportsProcessor } from './reports.processor';
 import { LocationModule } from '../location/location.module';
+import { DevicesModule } from '../devices/devices.module';
 import { AppleAccount } from '../accounts/entities/apple-account.entity';
 import { Device } from '../devices/entities/device.entity';
 
@@ -15,6 +16,7 @@ import { Device } from '../devices/entities/device.entity';
       name: 'reports-sync',
     }),
     LocationModule,
+    DevicesModule,
   ],
   controllers: [ReportsController],
   providers: [ReportsService, ReportsProcessor],

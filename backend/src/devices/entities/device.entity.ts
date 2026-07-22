@@ -5,8 +5,13 @@ import {
   Column,
   BeforeInsert,
   OneToMany,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { LocationHistory } from '../../location/entities/location-history.entity';
+import { User } from '../../users/entities/user.entity';
 
 export enum BatteryStatus {
   FULL = 'full',
@@ -20,6 +25,13 @@ export class Device {
   @PrimaryColumn('uuid')
   id: string;
 
+  @Column({ name: 'user_id' })
+  userId: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'user_id' })
+  user: User;
+
   @Column()
   name: string;
 
@@ -32,7 +44,7 @@ export class Device {
   @Column({ nullable: true })
   icon: string;
 
-  @Column('text', { array: true, nullable: true })
+  @Column({ name: 'private_keys', type: 'text', array: true, nullable: true })
   privateKeys: string[];
 
   // Latest status tracking
@@ -51,13 +63,17 @@ export class Device {
   @Column({ name: 'battery_status', type: 'varchar', nullable: true })
   batteryStatus: BatteryStatus;
 
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
+
   @OneToMany(() => LocationHistory, (history) => history.device)
   locationHistories: LocationHistory[];
 
   @BeforeInsert()
   generateId() {
-    if (!this.id) {
-      this.id = uuidv7();
-    }
+    if (!this.id) this.id = uuidv7();
   }
 }

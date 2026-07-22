@@ -6,6 +6,8 @@ import {
   BeforeInsert,
   ManyToOne,
   JoinColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
 } from 'typeorm';
 import { Device, BatteryStatus } from '../../devices/entities/device.entity';
 
@@ -37,6 +39,12 @@ export class LocationHistory {
   })
   @JoinColumn({ name: 'device_id' })
   device: Device;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt: Date;
 
   @BeforeInsert()
   generateId() {

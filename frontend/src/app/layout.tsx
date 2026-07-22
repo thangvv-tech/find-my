@@ -7,7 +7,8 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mon
 
 export const metadata: Metadata = {
     title: 'FINDMY | Real-time GPS Tracker',
-    description: 'Real-time GPS tracking platform. Intuitive interface, precise positioning, and seamless route management.',
+    description:
+        'Real-time GPS tracking platform. Intuitive interface, precise positioning, and seamless route management.',
     openGraph: {
         title: 'FINDMY | Real-time GPS Tracker',
         description: 'Real-time GPS tracking platform.',
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
 };
 
 import { ThemeProvider } from '@/components/ThemeProvider';
+import SessionProviderWrapper from '@/components/SessionProviderWrapper';
 
 export default function RootLayout({
     children,
@@ -31,11 +33,22 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="en" className={`${outfit.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+        <html
+            lang="en"
+            className={`${outfit.variable} ${jetbrainsMono.variable}`}
+            suppressHydrationWarning
+        >
             <body className={`${outfit.className} antialiased`}>
-                <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-                    {children}
-                </ThemeProvider>
+                <SessionProviderWrapper>
+                    <ThemeProvider
+                        attribute="class"
+                        defaultTheme="light"
+                        enableSystem
+                        disableTransitionOnChange
+                    >
+                        {children}
+                    </ThemeProvider>
+                </SessionProviderWrapper>
             </body>
         </html>
     );

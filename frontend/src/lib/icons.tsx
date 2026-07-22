@@ -8,7 +8,6 @@ import {
     BatteryMedium,
     BatteryLow,
     BatteryWarning,
-
     Car,
     Watch,
     Smartphone,
@@ -45,16 +44,19 @@ export const getIcon = (iconStr: string, props?: LucideProps) => {
 };
 
 export const getBatteryColor = (val: 'full' | 'medium' | 'low' | 'critical') => {
-    if (val === 'full')     return 'text-emerald-500';
-    if (val === 'medium')   return 'text-lime-500';
-    if (val === 'low')      return 'text-amber-500';
+    if (val === 'full') return 'text-emerald-500';
+    if (val === 'medium') return 'text-lime-500';
+    if (val === 'low') return 'text-amber-500';
     return 'text-rose-500';
 };
 
-export const getBatteryIcon = (val: 'full' | 'medium' | 'low' | 'critical', props?: LucideProps) => {
-    if (val === 'full')     return <BatteryFull {...props} />;
-    if (val === 'medium')   return <BatteryMedium {...props} />;
-    if (val === 'low')      return <BatteryLow {...props} />;
+export const getBatteryIcon = (
+    val: 'full' | 'medium' | 'low' | 'critical',
+    props?: LucideProps,
+) => {
+    if (val === 'full') return <BatteryFull {...props} />;
+    if (val === 'medium') return <BatteryMedium {...props} />;
+    if (val === 'low') return <BatteryLow {...props} />;
     return <BatteryWarning {...props} />;
 };
 

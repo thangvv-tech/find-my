@@ -19,7 +19,7 @@ export async function flashESP32(
     firmwareFiles: { path: string; address: number }[],
     onLog: (msg: string) => void,
     onProgress: (percent: number) => void,
-    flashParams: FlashParams = { flashSize: '2MB', flashMode: 'dio', flashFreq: '80m' }
+    flashParams: FlashParams = { flashSize: '2MB', flashMode: 'dio', flashFreq: '80m' },
 ) {
     const transport = new Transport(port, true);
 
@@ -31,15 +31,17 @@ export async function flashESP32(
         write(data: string) {
             // esptool-js uses write() for inline progress — filter empty
             if (data && data.trim()) onLog('[ESP] ' + data);
-        }
+        },
     };
 
     try {
-        const ESPLoaderClass = ESPLoader as unknown as new (opts: Record<string, unknown>) => IESPLoader;
+        const ESPLoaderClass = ESPLoader as unknown as new (
+            opts: Record<string, unknown>,
+        ) => IESPLoader;
         const loader = new ESPLoaderClass({
             transport,
             baudrate: 115200,
-            terminal
+            terminal,
         });
         onLog('Connecting to chip...');
         await loader.main();
@@ -54,9 +56,11 @@ export async function flashESP32(
             const arrayBuffer = await res.arrayBuffer();
             const bytes = new Uint8Array(arrayBuffer);
             const hexHeader = Array.from(bytes.slice(0, 16))
-                .map(b => b.toString(16).padStart(2, '0'))
+                .map((b) => b.toString(16).padStart(2, '0'))
                 .join(' ');
-            onLog(`  ${file.path}: ${bytes.length} bytes @ 0x${file.address.toString(16)} | hdr: ${hexHeader}`);
+            onLog(
+                `  ${file.path}: ${bytes.length} bytes @ 0x${file.address.toString(16)} | hdr: ${hexHeader}`,
+            );
             fileArray.push({ data: bytes, address: file.address });
         }
 
@@ -72,7 +76,7 @@ export async function flashESP32(
             reportProgress: (fileIndex: number, written: number, total: number) => {
                 const percent = Math.round((written / total) * 100);
                 onProgress(percent);
-            }
+            },
         });
 
         onLog('Write done. Hard resetting chip...');
@@ -85,7 +89,7 @@ export async function flashESP32(
             }
         } catch (e) {
             // Ignore disconnect errors to preserve the original error
-            console.warn("Disconnect error:", e);
+            console.warn('Disconnect error:', e);
         }
     }
 }

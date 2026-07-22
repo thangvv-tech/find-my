@@ -3,9 +3,13 @@
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import dayjs from 'dayjs';
-import axios from 'axios';
-import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ChevronRight, X } from 'lucide-react';
+import { listDevices, createDevice, updateDevice, deleteDevice } from '@/lib/api/devices';
+import { listLocations } from '@/lib/api/locations';
+import { triggerReSync } from '@/lib/api/reports';
+import { downloadKeyfile } from '@/lib/api/keyfile';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { ChevronRight, X, LogOut } from 'lucide-react';
+import { signOut } from 'next-auth/react';
 import { Button } from '@/components/ui/button';
 import { Device, LocationReport } from '@/types';
 import { DeviceList } from '@/components/sidebar/DeviceList';
@@ -18,29 +22,29 @@ import { PwaInstallButton } from '@/components/PwaInstallButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { THEME } from '@/config/theme';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-
 const TrackerMap = dynamic(() => import('@/components/Map'), { ssr: false });
 
 type SidebarView = 'list' | 'details';
 
 function DashboardContent() {
-    const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
 
     // Hybrid state to bypass Next.js App Router caching bugs on direct URL loads
-    const [overrideDeviceId, setOverrideDeviceId] = React.useState<string | null | undefined>(undefined);
-    
+    const [overrideDeviceId, setOverrideDeviceId] = React.useState<string | null | undefined>(
+        undefined,
+    );
+
     const [prevSearchParams, setPrevSearchParams] = React.useState(searchParams);
-    
+
     // Sync override state with actual URL changes (e.g. Browser Back button)
     if (searchParams !== prevSearchParams) {
         setPrevSearchParams(searchParams);
         setOverrideDeviceId(undefined);
     }
 
-    const selectedDeviceId = overrideDeviceId !== undefined ? overrideDeviceId : searchParams.get('id');
+    const selectedDeviceId =
+        overrideDeviceId !== undefined ? overrideDeviceId : searchParams.get('id');
     const sidebarView: SidebarView = selectedDeviceId ? 'details' : 'list';
     const urlQ = searchParams.get('q') || '';
     const urlIcon = searchParams.get('icon') || 'all';
@@ -71,18 +75,18 @@ function DashboardContent() {
 
         setIsFetchingDevices(true);
         try {
-            const params = new URLSearchParams();
-            if (urlQ) params.append('q', urlQ);
-            if (urlIcon && urlIcon !== 'all') params.append('icon', urlIcon);
-            if (urlBattery && urlBattery !== 'all') params.append('battery', urlBattery);
+            const resData = await listDevices(
+                {
+                    q: urlQ || undefined,
+                    icon: urlIcon && urlIcon !== 'all' ? urlIcon : undefined,
+                    battery: urlBattery && urlBattery !== 'all' ? urlBattery : undefined,
+                },
+                abortController.signal,
+            );
 
-            const url = `${API_URL}/devices`;
-            const res = await axios.get(url, { params, signal: abortController.signal });
-            const resData = res.data;
-            
             // Map backend entity format to frontend format (handle paginated response)
-            const devicesList = resData.data || resData;
-            const mappedDevices: Device[] = devicesList.map((d: any) => ({
+            const devicesList = resData.data || (resData as unknown as Device[]);
+            const mappedDevices: Device[] = devicesList.map((d) => ({
                 id: d.id,
                 code: d.code,
                 name: d.name,
@@ -93,7 +97,7 @@ function DashboardContent() {
                 latestLat: d.latestLat,
                 latestLon: d.latestLon,
                 latestAcc: d.latestAcc,
-                privateKeys: d.privateKeys
+                privateKeys: d.privateKeys,
             }));
 
             setDevices(mappedDevices);
@@ -117,20 +121,7 @@ function DashboardContent() {
     const fetchLocations = React.useCallback(async (deviceId: string) => {
         setIsLoading(true);
         try {
-            const res = await axios.get(`${API_URL}/devices/${deviceId}/locations`);
-            const resData = res.data;
-            
-            // Handle paginated response
-            const reportsList = resData.data || resData;
-            const mappedReports: LocationReport[] = reportsList.map((r: any) => ({
-                id: r.id,
-                lat: r.lat,
-                lon: r.lon,
-                acc: r.acc,
-                batteryStatus: r.batteryStatus,
-                startAt: r.startAt,
-                endAt: r.endAt
-            }));
+            const mappedReports: LocationReport[] = await listLocations(deviceId);
 
             mappedReports.sort((a, b) => dayjs(b.startAt).valueOf() - dayjs(a.startAt).valueOf());
 
@@ -172,7 +163,7 @@ function DashboardContent() {
                 setIsSidebarOpen(false);
             }
         },
-        [searchParams, router, pathname],
+        [searchParams, pathname],
     );
 
     const handleSearch = React.useCallback(
@@ -188,10 +179,8 @@ function DashboardContent() {
             const newUrl = `${pathname}?${params.toString()}`;
             window.history.pushState(null, '', newUrl);
         },
-        [searchParams, router, pathname],
+        [searchParams, pathname],
     );
-
-
 
     const handleFileUpload = React.useCallback(
         async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -201,7 +190,7 @@ function DashboardContent() {
             try {
                 const text = await file.text();
                 const jsonData = JSON.parse(text);
-                
+
                 // Allow both the original array format and new single object format
                 const payload = Array.isArray(jsonData) ? jsonData[0] : jsonData;
 
@@ -210,15 +199,16 @@ function DashboardContent() {
                     name: payload.name || file.name.replace('.json', ''),
                     color: payload.color || THEME.colors.deviceDefault,
                     icon: payload.icon || 'tag',
-                    privateKeys: payload.privateKeys || payload.privateKeysBase64 || 
-                        (payload.privateKey ? [payload.privateKey, ...(payload.additionalKeys || [])] : undefined)
+                    privateKeys:
+                        payload.privateKeys ||
+                        payload.privateKeysBase64 ||
+                        (payload.privateKey
+                            ? [payload.privateKey, ...(payload.additionalKeys || [])]
+                            : undefined),
                 };
 
-                const res = await axios.post(`${API_URL}/devices`, createPayload);
-                const newDevice: Device = {
-                    ...res.data,
-                    lastSeen: res.data.latestReportAt ? dayjs(res.data.latestReportAt).valueOf() : dayjs().valueOf(),
-                };
+                const created = await createDevice(createPayload);
+                const newDevice: Device = { ...created };
 
                 setDevices((prev) => [newDevice, ...prev]);
                 alert(`Device ${newDevice.name} imported successfully!`);
@@ -226,7 +216,7 @@ function DashboardContent() {
                 console.error('Failed to import device', err);
                 alert('Failed to import device. Make sure it is a valid JSON.');
             }
-            
+
             // Clear input
             event.target.value = '';
         },
@@ -239,13 +229,13 @@ function DashboardContent() {
         params.delete('id');
         const queryString = params.toString();
         const newUrl = queryString ? `${pathname}?${queryString}` : pathname;
-        
+
         window.history.pushState(null, '', newUrl);
     }, [searchParams, pathname]);
 
     const handleDeviceSave = React.useCallback(async (deviceId: string, data: Partial<Device>) => {
         try {
-            await axios.patch(`${API_URL}/devices/${deviceId}`, data);
+            await updateDevice(deviceId, data);
             setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...data } : d)));
         } catch (err) {
             console.error('Failed to update device', err);
@@ -255,7 +245,7 @@ function DashboardContent() {
     const handleDeviceDelete = React.useCallback(
         async (deviceId: string) => {
             try {
-                await axios.delete(`${API_URL}/devices/${deviceId}`);
+                await deleteDevice(deviceId);
                 setDevices((prev) => prev.filter((d) => d.id !== deviceId));
                 handleBackToList();
             } catch (err) {
@@ -273,7 +263,7 @@ function DashboardContent() {
         if (activeDevice?.id) {
             setIsLoading(true);
             try {
-                await axios.post(`${API_URL}/reports/re-sync`, { deviceId: activeDevice.id });
+                await triggerReSync(activeDevice.id);
                 // Fetch latest locations after a short delay (gives backend time to sync)
                 setTimeout(() => fetchLocations(activeDevice.id), 3000);
             } catch (err) {
@@ -297,14 +287,14 @@ function DashboardContent() {
     // Compute overview reports for the map when no specific device is selected
     const overviewReports: LocationReport[] = React.useMemo(() => {
         if (selectedDeviceId) return [];
-        return devices.map(d => ({
+        return devices.map((d) => ({
             id: `overview-${d.id}`,
             lat: d.latestLat || 0,
             lon: d.latestLon || 0,
             acc: d.latestAcc || 50,
             batteryStatus: d.batteryStatus,
             startAt: d.latestReportAt || dayjs().toISOString(),
-            endAt: d.latestReportAt || dayjs().toISOString()
+            endAt: d.latestReportAt || dayjs().toISOString(),
         }));
     }, [devices, selectedDeviceId]);
 
@@ -336,7 +326,7 @@ function DashboardContent() {
                 {/* Header */}
                 <div className="p-6 border-b border-rule flex items-center justify-between bg-paper">
                     <div className="flex-1">
-                        <h1 
+                        <h1
                             className="select-none cursor-pointer hover:opacity-80 transition-opacity"
                             onClick={handleBackToList}
                         >
@@ -346,6 +336,15 @@ function DashboardContent() {
                     <div className="flex items-center gap-2">
                         <PwaInstallButton />
                         <ThemeToggle />
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="relative z-50 p-2 bg-muted text-muted-foreground hover:text-ink rounded-full"
+                            onClick={() => signOut({ callbackUrl: '/login' })}
+                            title="Sign out"
+                        >
+                            <LogOut size={20} aria-hidden="true" />
+                        </Button>
                         <Button
                             variant="ghost"
                             size="icon"
@@ -434,14 +433,13 @@ function DashboardContent() {
                 open={isCreateDeviceModalOpen}
                 onOpenChange={setIsCreateDeviceModalOpen}
                 onCreate={async (deviceData) => {
-                    const res = await axios.post(`${API_URL}/devices`, {
+                    const created = await createDevice({
                         name: deviceData.name,
                         code: deviceData.code,
                         color: deviceData.color,
-                        icon: deviceData.icon
+                        icon: deviceData.icon,
                     });
-                    const created = res.data;
-                    
+
                     const newDevice: Device = {
                         id: created.id,
                         code: created.code,
@@ -453,19 +451,12 @@ function DashboardContent() {
                         latestLat: created.latestLat,
                         latestLon: created.latestLon,
                         latestAcc: created.latestAcc,
-                        privateKeys: created.privateKeys
+                        privateKeys: created.privateKeys,
                     };
                     setDevices((prev) => [newDevice, ...prev]);
 
                     // Trigger Keyfile Download Automatically
-                    const downloadRes = await axios.get(`${API_URL}/devices/${created.id}/keyfile`, { responseType: 'blob' });
-                    const url = window.URL.createObjectURL(new Blob([downloadRes.data]));
-                    const link = document.createElement('a');
-                    link.href = url;
-                    link.setAttribute('download', `${created.code}.keyfile`);
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
+                    await downloadKeyfile(created.id, created.code ?? '');
                 }}
             />
         </div>

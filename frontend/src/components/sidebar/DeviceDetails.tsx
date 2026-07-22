@@ -81,7 +81,9 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                 {device.name}
                             </h2>
                             <div className="flex flex-col gap-1 text-xs text-muted-foreground mt-1.5">
-                                <span className={`flex items-center gap-1 font-mono ${getBatteryColor(device.batteryStatus || 'full')}`}>
+                                <span
+                                    className={`flex items-center gap-1 font-mono ${getBatteryColor(device.batteryStatus || 'full')}`}
+                                >
                                     {getBatteryIcon(device.batteryStatus || 'full', { size: 12 })}
                                 </span>
                                 <span className="break-all font-mono bg-paper px-1.5 py-0.5 rounded text-accent w-max border border-rule">
@@ -93,7 +95,10 @@ export const DeviceDetails = React.memo(function DeviceDetails({
 
                     <div className="flex flex-wrap items-center justify-between border-t border-rule pt-3 mt-1 gap-x-2 gap-y-3">
                         <div className="text-[11px] text-muted-foreground whitespace-nowrap font-mono">
-                            Last seen: {device.latestReportAt ? dayjs(device.latestReportAt).format('HH:mm:ss DD/MM/YYYY') : 'No data'}
+                            Last seen:{' '}
+                            {device.latestReportAt
+                                ? dayjs(device.latestReportAt).format('HH:mm:ss DD/MM/YYYY')
+                                : 'No data'}
                         </div>
                         <div className="flex flex-nowrap gap-0.5">
                             {reports.length > 0 && (
@@ -184,7 +189,8 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                             </div>
                         ) : (
                             reports.map((r, i) => {
-                                const isFocused = focusedLocation && focusedLocation.startAt === r.startAt;
+                                const isFocused =
+                                    focusedLocation && focusedLocation.startAt === r.startAt;
                                 return (
                                     <div
                                         key={i}
@@ -237,8 +243,7 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                                     className="flex items-center gap-1"
                                                     title="Accuracy"
                                                 >
-                                                    <Crosshair size={12} /> ±
-                                                    {Math.round(r.acc)}m
+                                                    <Crosshair size={12} /> ±{Math.round(r.acc)}m
                                                 </span>
                                                 <Button
                                                     variant="ghost"
@@ -246,7 +251,10 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                                                     className="h-5 w-5 text-muted-foreground hover:text-ink hover:!bg-transparent"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        handleCopy(i.toString(), `${r.lat}, ${r.lon}`);
+                                                        handleCopy(
+                                                            i.toString(),
+                                                            `${r.lat}, ${r.lon}`,
+                                                        );
                                                     }}
                                                     title="Copy coordinates"
                                                 >
@@ -265,16 +273,13 @@ export const DeviceDetails = React.memo(function DeviceDetails({
                     </div>
                 </ScrollArea>
             </div>
-            
+
             <FlashFirmwareModal
                 open={isFlashModalOpen}
                 onOpenChange={setIsFlashModalOpen}
                 device={device}
             />
-            <SerialMonitorModal
-                open={isSerialModalOpen}
-                onOpenChange={setIsSerialModalOpen}
-            />
+            <SerialMonitorModal open={isSerialModalOpen} onOpenChange={setIsSerialModalOpen} />
         </div>
     );
 });

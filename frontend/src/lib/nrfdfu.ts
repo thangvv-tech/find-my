@@ -10,13 +10,13 @@
  */
 
 // UF2 block constants
-const UF2_MAGIC1      = 0x0a324655; // "UF2\n"
-const UF2_MAGIC2      = 0x9e5d5157;
-const UF2_MAGIC_END   = 0x0ab16f30;
+const UF2_MAGIC1 = 0x0a324655; // "UF2\n"
+const UF2_MAGIC2 = 0x9e5d5157;
+const UF2_MAGIC_END = 0x0ab16f30;
 const UF2_FLAG_FAMILY = 0x00002000;
 const UF2_FAMILY_NRF52840 = 0xada52840;
-const UF2_BLOCK_SIZE  = 512;
-const UF2_DATA_SIZE   = 256;
+const UF2_BLOCK_SIZE = 512;
+const UF2_DATA_SIZE = 256;
 const APP_PARTITION_ADDR = 0x26000;
 // Nice!Nano bootloader 0.6.0 only accepts application blocks below 0xAD000.
 const KEY_PARTITION_ADDR = 0xa0000;
@@ -67,7 +67,12 @@ function parseUF2(buf: ArrayBuffer): UF2Block[] {
     if (blocks.length === 0 || blocks[0].addr !== APP_PARTITION_ADDR) {
         throw new Error('Firmware has the wrong Nice!Nano application offset.');
     }
-    if (blocks.some(block => block.addr < APP_PARTITION_ADDR || block.addr + UF2_DATA_SIZE > KEY_PARTITION_ADDR)) {
+    if (
+        blocks.some(
+            (block) =>
+                block.addr < APP_PARTITION_ADDR || block.addr + UF2_DATA_SIZE > KEY_PARTITION_ADDR,
+        )
+    ) {
         throw new Error('Firmware overlaps a protected or key partition.');
     }
 
@@ -92,23 +97,23 @@ function serializeUF2(blocks: UF2Block[]): Uint8Array {
     const total = blocks.length;
     blocks.forEach((blk, i) => {
         const off = i * UF2_BLOCK_SIZE;
-        view.setUint32(off + 0,   UF2_MAGIC1,         true);
-        view.setUint32(off + 4,   UF2_MAGIC2,         true);
-        view.setUint32(off + 8,   UF2_FLAG_FAMILY,    true);
-        view.setUint32(off + 12,  blk.addr,           true);
-        view.setUint32(off + 16,  UF2_DATA_SIZE,      true);
-        view.setUint32(off + 20,  i,                  true); // blockNo
-        view.setUint32(off + 24,  total,              true); // numBlocks
-        view.setUint32(off + 28,  UF2_FAMILY_NRF52840, true);
+        view.setUint32(off + 0, UF2_MAGIC1, true);
+        view.setUint32(off + 4, UF2_MAGIC2, true);
+        view.setUint32(off + 8, UF2_FLAG_FAMILY, true);
+        view.setUint32(off + 12, blk.addr, true);
+        view.setUint32(off + 16, UF2_DATA_SIZE, true);
+        view.setUint32(off + 20, i, true); // blockNo
+        view.setUint32(off + 24, total, true); // numBlocks
+        view.setUint32(off + 28, UF2_FAMILY_NRF52840, true);
         out.set(blk.data, off + 32);
-        view.setUint32(off + 508, UF2_MAGIC_END,      true);
+        view.setUint32(off + 508, UF2_MAGIC_END, true);
     });
     return out;
 }
 
 export interface FlashNRFOptions {
-    firmwareUrl: string;  // e.g. '/firmware/nrf52840/openhaystack.uf2'
-    keyUrl: string;       // e.g. 'http://localhost:5000/devices/<id>/keyfile'
+    firmwareUrl: string; // e.g. '/firmware/nrf52840/openhaystack.uf2'
+    keyUrl: string; // e.g. 'http://localhost:5000/devices/<id>/keyfile'
     onLog: (msg: string) => void;
     onProgress: (pct: number) => void;
 }
@@ -134,20 +139,26 @@ export async function flashNRF52840(opts: FlashNRFOptions): Promise<void> {
     const keyBuf = await keyRes.arrayBuffer();
     const keyBytes = new Uint8Array(keyBuf);
     const keyCount = keyBytes[0] ?? 0;
-    if (keyCount < 1 || keyCount > MAX_KEY_COUNT || keyBytes.length !== 1 + keyCount * PUBLIC_KEY_SIZE) {
+    if (
+        keyCount < 1 ||
+        keyCount > MAX_KEY_COUNT ||
+        keyBytes.length !== 1 + keyCount * PUBLIC_KEY_SIZE
+    ) {
         throw new Error('Backend returned an invalid OpenHaystack key file.');
     }
     if (keyBytes.length > KEY_PARTITION_SIZE) {
         throw new Error('Key file does not fit the nRF52840 key partition.');
     }
     onLog(`  keys: ${keyBytes.length} bytes → ${keyCount} key(s)`);
-    onLog(`  key target: 0x${KEY_PARTITION_ADDR.toString(16).toUpperCase()} (bootloader limit 0x${BOOTLOADER_USER_FLASH_END.toString(16).toUpperCase()})`);
+    onLog(
+        `  key target: 0x${KEY_PARTITION_ADDR.toString(16).toUpperCase()} (bootloader limit 0x${BOOTLOADER_USER_FLASH_END.toString(16).toUpperCase()})`,
+    );
 
     onProgress(40);
 
     // 3. Build merged UF2
     onLog('Building merged UF2 (firmware + key partition)...');
-    const fwBlocks  = parseUF2(fwBuf);
+    const fwBlocks = parseUF2(fwBuf);
     const keyBlocks = binaryToUF2Blocks(keyBytes, KEY_PARTITION_ADDR);
     // Merge: firmware first, then key blocks (key addr > firmware addr)
     const merged = [...fwBlocks, ...keyBlocks];
@@ -191,7 +202,10 @@ export async function flashNRF52840(opts: FlashNRFOptions): Promise<void> {
         await writable.close();
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        const rebootDisconnect = /safe browsing|device.*does not exist|device.*disconnected|network error|not found/i.test(message);
+        const rebootDisconnect =
+            /safe browsing|device.*does not exist|device.*disconnected|network error|not found/i.test(
+                message,
+            );
         if (!writeStarted || !rebootDisconnect) {
             throw err;
         }

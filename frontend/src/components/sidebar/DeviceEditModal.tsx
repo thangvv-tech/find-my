@@ -123,7 +123,9 @@ export function DeviceEditModal({ device, open, onOpenChange, onSave }: DeviceEd
                                 onClick={() => setShowCustomColor(true)}
                                 style={showCustomColor ? { backgroundColor: color } : {}}
                             >
-                                {!showCustomColor && <Plus size={16} className="text-muted-foreground" />}
+                                {!showCustomColor && (
+                                    <Plus size={16} className="text-muted-foreground" />
+                                )}
                                 <input
                                     id="color"
                                     type="color"
