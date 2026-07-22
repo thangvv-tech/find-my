@@ -1,7 +1,7 @@
 {
     "name": "find-my",
     "version": "1.0.0",
-    "description": "",
+    "description": "Node.js library for Apple Find My network — SRP auth, ECDH, AES-128-GCM, rolling keys",
     "main": "dist/index.js",
     "types": "dist/index.d.ts",
     "scripts": {
@@ -13,9 +13,14 @@
         "lint:fix": "eslint src example --fix",
         "format": "prettier --write \"**/*.{ts,js,json,md}\""
     },
-    "keywords": [],
-    "author": "",
-    "license": "ISC",
+    "keywords": ["apple", "find-my", "openhaystack", "ble", "tracker"],
+    "author": "Thắng Vũ <thangvv.tech>",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/thangvv-tech/find-my"
+    },
+    "homepage": "https://github.com/thangvv-tech/find-my#readme",
     "type": "commonjs",
     "dependencies": {
         "@foxt/js-srp": "^0.0.3-patch2",

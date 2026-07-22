@@ -3,29 +3,23 @@ services:
     container_name: findmy-postgres
     image: postgres:15-alpine
     environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: rootpassword
-      POSTGRES_DB: findmy
-    ports:
-      - "5433:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-findmy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-findmy_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
 
-  redis:
-    container_name: findmy-redis
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
+  valkey:
+    container_name: findmy-valkey
+    image: valkey/valkey:7.2.5
     volumes:
-      - redis_data:/data
+      - valkey_data:/data
     restart: unless-stopped
 
   anisette:
     container_name: findmy-anisette
     image: dadoum/anisette-v3-server:latest
-    ports:
-      - "6969:6969"
     volumes:
       - anisette_data:/home/Alcoholic/.config/anisette-v3
     restart: unless-stopped
@@ -33,44 +27,42 @@ services:
   backend:
     container_name: findmy-backend
     build:
-      context: backend
-      dockerfile: Dockerfile
-      additional_contexts:
-        findmyjs: ../libs/find-my.js
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - backend/.env
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
-      - POSTGRES_USER=root
-      - POSTGRES_PASSWORD=rootpassword
-      - POSTGRES_DB=findmy
-      - VALKEY_HOST=redis
+      - VALKEY_HOST=valkey
       - VALKEY_PORT=6379
-      - FRONTEND_URL=https://findmy.thangvv.id.vn
       - ANISETTE_URL=http://anisette:6969
     ports:
-      - "5001:5000"
+      - '${BACKEND_PORT:-5000}:5000'
     depends_on:
       - postgres
-      - redis
+      - valkey
       - anisette
     restart: unless-stopped
 
   frontend:
     container_name: findmy-frontend
     build:
-      context: frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
-        - NEXT_PUBLIC_API_URL=https://api-findmy.thangvv.id.vn
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:5000}
+    env_file:
+      - frontend/.env.local
     environment:
-      - NEXT_PUBLIC_API_URL=https://api-findmy.thangvv.id.vn
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:5000}
     ports:
-      - "3005:3000"
+      - '${FRONTEND_PORT:-3000}:3000'
     depends_on:
       - backend
     restart: unless-stopped
 
 volumes:
   postgres_data:
-  redis_data:
+  valkey_data:
   anisette_data:

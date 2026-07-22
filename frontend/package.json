@@ -1,6 +1,13 @@
 {
-    "name": "frontend",
+    "name": "find-my-frontend",
     "version": "0.1.0",
+    "description": "Self-hosted Apple Find My dashboard",
+    "author": "Thắng Vũ <thangvv.tech>",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/thangvv-tech/find-my"
+    },
     "private": true,
     "scripts": {
         "dev": "next dev",

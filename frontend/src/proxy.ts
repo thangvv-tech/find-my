@@ -12,7 +12,9 @@ export default async function proxy(req: NextRequest) {
         pathname.startsWith('/icons/') ||
         pathname.startsWith('/icon');
 
-    if (!session && !isLoginPage && !isApiAuth && !isPublicAsset) {
+    const isRoot = pathname === '/';
+
+    if (!session && !isLoginPage && !isApiAuth && !isPublicAsset && !isRoot) {
         return NextResponse.redirect(new URL('/login', req.url));
     }
 

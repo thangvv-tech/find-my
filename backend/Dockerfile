@@ -1,30 +1,36 @@
-# Stage 1: Build
+# Context: repo root (.)
+# Docker reads backend/Dockerfile.dockerignore for this Dockerfile
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-# Lấy find-my.js từ additional context
-COPY --from=findmyjs . ./find-my.js
-RUN cd find-my.js && npm install && npm run build
+# Build find-my.js (from libs/)
+WORKDIR /app/libs/find-my.js
+COPY libs/find-my.js/package*.json .
+RUN npm install
+COPY libs/find-my.js/ .
+RUN npm run build
 
-# Copy backend (do context hiện tại là thư mục backend, nên mình copy '.' vào /app/find-my/backend)
-COPY . ./find-my/backend
-RUN cd find-my/backend && npm install && npm run build
+# Build backend (file: dep points to ../libs/find-my.js)
+WORKDIR /app/backend
+COPY backend/package*.json .
+RUN npm install
+COPY backend/ .
+RUN npm run build
 
-# Stage 2: Production
+# Production
 FROM node:20-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Setup find-my.js
-COPY --from=builder /app/find-my.js/package*.json ./find-my.js/
-COPY --from=builder /app/find-my.js/dist ./find-my.js/dist
-RUN cd find-my.js && npm install --omit=dev
+COPY --from=builder /app/libs/find-my.js/package*.json libs/find-my.js/
+COPY --from=builder /app/libs/find-my.js/dist libs/find-my.js/dist
+WORKDIR /app/libs/find-my.js
+RUN npm install --omit=dev
 
-# Setup backend
-COPY --from=builder /app/find-my/backend/package*.json ./find-my/backend/
-COPY --from=builder /app/find-my/backend/dist ./find-my/backend/dist
-RUN cd find-my/backend && npm install --omit=dev
+COPY --from=builder /app/backend/package*.json /app/backend/
+COPY --from=builder /app/backend/dist /app/backend/dist
+WORKDIR /app/backend
+RUN npm install --omit=dev
 
-WORKDIR /app/find-my/backend
 EXPOSE 5000
 CMD ["node", "dist/main.js"]

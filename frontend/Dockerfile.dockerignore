@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/dist
+**/.next
+**/.env
+**/.env.local
+**/coverage
+**/*.log
+backend
+libs
+firmware
+docs

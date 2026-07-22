@@ -1,10 +1,10 @@
-# Find My Backend
+# FindMy — Backend
 
-Backend service for Find My system built with NestJS, TypeORM (PostgreSQL), and Valkey (Redis).
+NestJS REST API service with TypeORM (PostgreSQL), Valkey (BullMQ), and Fastify.
 
-## Environment Variables
+## Environment variables
 
-Copy `.env.example` to `.env` and configure your settings:
+Copy `.env.example` to `.env`:
 
 ```env
 PORT=5000
@@ -19,28 +19,55 @@ VALKEY_HOST=localhost
 VALKEY_PORT=6379
 
 ANISETTE_URL=http://localhost:6969
+
+JWT_SECRET=<64 random chars>
+JWT_EXPIRES_IN=7d
+
+BACKEND_INTERNAL_SECRET=<64 random chars>
 ```
 
-## Running with Docker (Recommended)
+## Run locally
 
-To run the backend along with its database and Redis dependencies, go to the **root** folder of this repository (where `backend` and `find-my.js` are located) and run:
+Requires the `libs/find-my.js` library to be built first:
 
 ```bash
+cd ../libs/find-my.js
+npm install && npm run build
+```
+
+Then in this directory:
+
+```bash
+npm install
+npm run start:dev
+```
+
+Spin up infrastructure dependencies (PostgreSQL + Valkey + Anisette):
+
+```bash
+# From repo root
+docker compose up -d postgres valkey anisette
+```
+
+## Run with Docker
+
+Build from the **repo root** (the Dockerfile needs access to `libs/find-my.js`):
+
+```bash
+# Build from repo root (Dockerfile context is .)
 docker build -t find-my-backend -f backend/Dockerfile .
+
 docker run --env-file backend/.env -p 5000:5000 find-my-backend
 ```
 
-_Note: You still need PostgreSQL and Valkey running (you can use `docker-compose up -d` in this directory to spin them up)._
+For a full-stack deployment use the root `docker compose up -d`.
 
-## Running Locally
+## API overview
 
-1. Build the local dependency first:
-   ```bash
-   cd ../find-my.js
-   npm install && npm run build
-   ```
-2. In this backend folder:
-   ```bash
-   npm install
-   npm run start:dev
-   ```
+| Prefix | Description |
+|---|---|
+| `/auth` | OAuth callback, JWT issue/refresh |
+| `/users` | Current user profile |
+| `/devices` | Device + key CRUD |
+| `/location` | Location history, sync triggers |
+| `/accounts` | Apple account management |
