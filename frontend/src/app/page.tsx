@@ -56,6 +56,7 @@ function DashboardContent() {
     const [focusedLocation, setFocusedLocation] = React.useState<LocationReport | null>(null);
 
     const [isLoading, setIsLoading] = React.useState(false);
+    const [deviceNotFound, setDeviceNotFound] = React.useState(false);
     const [isFetchingDevices, setIsFetchingDevices] = React.useState(true);
     const [isSidebarOpen, setIsSidebarOpen] = React.useState(true);
     const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
@@ -120,6 +121,7 @@ function DashboardContent() {
 
     const fetchLocations = React.useCallback(async (deviceId: string) => {
         setIsLoading(true);
+        setDeviceNotFound(false);
         try {
             const mappedReports: LocationReport[] = await listLocations(deviceId);
 
@@ -127,12 +129,17 @@ function DashboardContent() {
 
             setReports(mappedReports);
             if (mappedReports.length > 0) {
-                setFocusedLocation(mappedReports[0]); // Focus on newest
+                setFocusedLocation(mappedReports[0]);
             } else {
                 setFocusedLocation(null);
             }
-        } catch (err) {
-            console.error('Failed to fetch locations:', err);
+        } catch (err: unknown) {
+            const status = (err as { response?: { status?: number } })?.response?.status;
+            if (status === 404) {
+                setDeviceNotFound(true);
+            } else {
+                console.error('Failed to fetch locations:', err);
+            }
         } finally {
             setIsLoading(false);
         }
@@ -145,6 +152,7 @@ function DashboardContent() {
         } else {
             setReports([]);
             setFocusedLocation(null);
+            setDeviceNotFound(false);
         }
     }, [selectedDeviceId, fetchLocations]);
 
@@ -381,7 +389,28 @@ function DashboardContent() {
                         />
                     )}
 
-                    {sidebarView === 'details' && activeDevice && (
+                    {sidebarView === 'details' && deviceNotFound && (
+                        <div className="flex flex-col items-center justify-center flex-1 p-6 animate-in fade-in zoom-in-95 duration-300">
+                            <div className="w-full max-w-sm p-8 rounded-2xl border border-rule border-dashed bg-muted/30 flex flex-col items-center text-center shadow-sm">
+                                <div className="h-12 w-12 rounded-full bg-paper border border-rule flex items-center justify-center mb-5 shadow-sm">
+                                    <span className="text-lg font-mono text-ink-2">?</span>
+                                </div>
+                                <h3 className="font-medium text-ink tracking-tight">Device not found</h3>
+                                <p className="text-sm text-ink-2 mt-2 mb-6 max-w-[200px] leading-relaxed">
+                                    This device doesn't exist or you don't have access.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={handleBackToList}
+                                    className="px-5 py-2.5 rounded-xl bg-paper border border-rule text-sm font-medium text-ink hover:bg-muted hover:border-rule-2 transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                >
+                                    Return to list
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {sidebarView === 'details' && activeDevice && !deviceNotFound && (
                         <DeviceDetails
                             device={activeDevice}
                             reports={reports}
