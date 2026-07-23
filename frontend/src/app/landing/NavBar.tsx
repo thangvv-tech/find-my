@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 const GITHUB_URL = 'https://github.com/thangvv-tech/find-my';
 
@@ -24,19 +25,20 @@ export function NavBar({ hasSession }: NavBarProps) {
             <div
                 className={`flex items-center justify-between gap-4 px-5 py-2.5 rounded-full border transition-all duration-300 ${
                     scrolled
-                        ? 'bg-paper/80 backdrop-blur-md shadow-sm border-rule'
-                        : 'bg-transparent border-transparent'
+                        ? 'bg-paper/80 backdrop-blur-md shadow-sm border-rule text-ink'
+                        : 'bg-transparent border-transparent text-white'
                 }`}
             >
                 <Link href="/" className="flex-shrink-0">
                     <Logo />
                 </Link>
                 <div className="flex items-center gap-3">
+                    <ThemeToggle />
                     <a
                         href={GITHUB_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-sm text-white/60 hover:text-white transition-colors hidden sm:block"
+                        className="text-sm opacity-60 hover:opacity-100 transition-opacity hidden sm:block"
                     >
                         GitHub
                     </a>
