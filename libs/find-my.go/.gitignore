@@ -1,0 +1,31 @@
+# Binaries
+# Root-level binary (go build ./cmd/find-my-go drops output here by default)
+/findmy-cli
+cmd/findmy-cli/findmy-cli
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test & coverage
+*.test
+*.out
+coverage.html
+
+# Build output
+dist/
+build/
+
+# Sessions & generated output (mirror JS .gitignore)
+sessions/
+output/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.sw?
