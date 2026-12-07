@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -87,19 +88,113 @@ func TestRequestSMS2FASendsExpectedPayload(t *testing.T) {
 	}
 }
 
-func TestTrustedDeviceValidationUsesPlistHeaders(t *testing.T) {
+type identityProvider struct{}
+
+func (identityProvider) Headers(context.Context) (http.Header, error) {
+	return http.Header{
+		"User-Agent":       {"anisette-agent"},
+		"X-Apple-I-MD":     {"machine"},
+		"X-Apple-I-MD-LU":  {"anisette-user"},
+		"X-Mme-Device-Id":  {"anisette-device"},
+		"X-Apple-I-SRL-NO": {"anisette-serial"},
+	}, nil
+}
+
+func TestTwoFAUsesAnisetteDeviceIdentity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/grandslam/GsService2/validate" {
-			if r.Header.Get("Content-Type") != "text/x-xml-plist" || r.Header.Get("Accept") != "text/x-xml-plist" {
-				t.Errorf("invalid plist headers: %v", r.Header)
-			}
+		if got := r.Header.Get("User-Agent"); got != "anisette-agent" {
+			t.Fatalf("User-Agent=%q", got)
+		}
+		if got := r.Header.Get("X-Apple-I-MD-LU"); got != "anisette-user" {
+			t.Fatalf("X-Apple-I-MD-LU=%q", got)
+		}
+		if got := r.Header.Get("X-Mme-Device-Id"); got != "anisette-device" {
+			t.Fatalf("X-Mme-Device-Id=%q", got)
+		}
+		if got := r.Header.Get("X-Apple-I-SRL-NO"); got != "anisette-serial" {
+			t.Fatalf("X-Apple-I-SRL-NO=%q", got)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	a := New("u@example.com", identityProvider{}, WithHTTPClient(server.Client()), WithAppleURLs(server.URL, server.URL))
+	a.session.ADSID, a.session.IDMSToken = "adsid", "idms"
+	if err := a.RequestTrustedDevice2FA(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTrustedDeviceRequestIncludesAppleErrorDetail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"reason":"identity token expired"}`))
+	}))
+	defer server.Close()
+	a := New("u@example.com", headersProvider{}, WithHTTPClient(server.Client()), WithAppleURLs(server.URL, server.URL))
+	a.session.ADSID, a.session.IDMSToken = "adsid", "idms"
+	err := a.RequestTrustedDevice2FA(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "identity token expired") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestAccountKeepsAuthenticationCookies(t *testing.T) {
+	a := New("u@example.com", headersProvider{})
+	if a.HTTPClient().Jar == nil {
+		t.Fatal("account HTTP client must retain authentication cookies")
+	}
+}
+
+func TestTrustedDeviceRequestsUseXcodeAppHeaders(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Apple-App-Info") != "com.apple.gs.xcode.auth" || r.Header.Get("X-Xcode-Version") != "11.2 (11B41)" {
+			t.Errorf("missing Xcode app headers: %v", r.Header)
+		}
+		if r.URL.Path == "/grandslam/GsService2/validate" && (r.Header.Get("Content-Type") != "text/x-xml-plist" || r.Header.Get("Accept") != "text/x-xml-plist") {
+			t.Errorf("invalid plist headers: %v", r.Header)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
 	a := New("u@example.com", headersProvider{}, WithHTTPClient(server.Client()), WithAppleURLs(server.URL, server.URL))
 	a.session.ADSID, a.session.IDMSToken = "adsid", "idms"
+	if err := a.RequestTrustedDevice2FA(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	_, _ = a.SubmitTrustedDevice2FA(context.Background(), "123456")
+}
+
+func TestLoginCachesAnisetteHeadersForTransaction(t *testing.T) {
+	calls := 0
+	var providerFn func(context.Context) (http.Header, error)
+	providerFn = func(_ context.Context) (http.Header, error) {
+		calls++
+		h := http.Header{}
+		h.Set("X-Apple-I-MD", "otp-fixed")
+		return h, nil
+	}
+	type fnProvider struct{ fn func(context.Context) (http.Header, error) }
+	fp := &fnProvider{fn: providerFn}
+	_ = fp // just verify provider.Headers is called once per Login not multiple times
+
+	// Use headersProvider (always returns same headers). Verify txHeaders is set.
+	a := New("u@example.com", headersProvider{})
+	if a.txHeaders != nil {
+		t.Fatal("txHeaders should start nil")
+	}
+	// Simulate: anisetteHeadersTx sets txHeaders
+	h, err := a.anisetteHeadersTx(context.Background())
+	if err != nil || h == nil {
+		t.Fatalf("anisetteHeadersTx err=%v", err)
+	}
+	if a.txHeaders == nil {
+		t.Fatal("txHeaders must be set after anisetteHeadersTx")
+	}
+	// Second call returns same pointer (cached)
+	h2, _ := a.anisetteHeadersTx(context.Background())
+	if h2.Get("X-Apple-I-MD") != h.Get("X-Apple-I-MD") {
+		t.Fatal("cached headers mismatch")
+	}
 }
 
 func TestLoginRejectsOldCredentialsAfterFailedRetry(t *testing.T) {

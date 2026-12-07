@@ -190,26 +190,30 @@ func runFetch(ctx context.Context, sf *sharedFlags, f *fetchFlags) error {
 	// Build key sources
 	var sources []accessory.KeySource
 
-	// --auto: discover from macOS searchpartyd
+	// --auto: discover AirTags + iDevices from macOS searchpartyd
 	if f.autoDiscover {
 		key, err := accessory.KeychainBeaconStoreKey()
 		if err != nil {
 			return fmt.Errorf("auto-discover: %w", err)
 		}
 		dir := filepath.Join(os.Getenv("HOME"), "Library", "com.apple.icloud.searchpartyd")
-		infos, err := accessory.ListAccessories(dir, key)
+		infos, err := accessory.ListAll(dir, key)
 		if err != nil {
 			return fmt.Errorf("list accessories: %w", err)
 		}
 		if len(infos) == 0 {
-			return fmt.Errorf("no accessories found in %s", dir)
+			return fmt.Errorf("no accessories or devices found in %s", dir)
 		}
 		for _, info := range infos {
 			label := info.Model
 			if label == "" {
 				label = info.Identifier
 			}
-			fmt.Fprintf(os.Stderr, "Found: %s\n", label)
+			kind := "accessory"
+			if info.Type == accessory.AccessoryTypeIDevice {
+				kind = "iDevice"
+			}
+			fmt.Fprintf(os.Stderr, "Found %s: %s\n", kind, label)
 			sources = append(sources, info.Source)
 		}
 	}
@@ -348,12 +352,12 @@ func runExport(output string) error {
 		return fmt.Errorf("read BeaconStoreKey: %w", err)
 	}
 	dir := filepath.Join(os.Getenv("HOME"), "Library", "com.apple.icloud.searchpartyd")
-	infos, err := accessory.ListAccessories(dir, key)
+	infos, err := accessory.ListAll(dir, key)
 	if err != nil {
 		return fmt.Errorf("list accessories: %w", err)
 	}
 	if len(infos) == 0 {
-		return fmt.Errorf("no accessories found in %s", dir)
+		return fmt.Errorf("no accessories or devices found in %s", dir)
 	}
 	exported := make([]accessory.ExportedKey, 0, len(infos))
 	for _, info := range infos {
@@ -364,12 +368,16 @@ func runExport(output string) error {
 		if label == "" {
 			label = info.Identifier
 		}
-		fmt.Fprintf(os.Stderr, "Exporting: %s\n", label)
-		key, err := accessory.ExportAccessoryInfo(info)
+		kind := "accessory"
+		if info.Type == accessory.AccessoryTypeIDevice {
+			kind = "iDevice"
+		}
+		fmt.Fprintf(os.Stderr, "Exporting %s: %s\n", kind, label)
+		ek, err := accessory.ExportAccessoryInfo(info)
 		if err != nil {
 			return err
 		}
-		exported = append(exported, key)
+		exported = append(exported, ek)
 	}
 	data, err := json.MarshalIndent(exported, "", "  ")
 	if err != nil {
@@ -472,9 +480,7 @@ func completeTwoFactor(ctx context.Context, acc *account.Account) error {
 	}
 
 	if methodIdx == 0 { // Trusted Device
-		if err := acc.RequestTrustedDevice2FA(ctx); err != nil {
-			return err
-		}
+		fmt.Println("Enter the verification code shown on your trusted device.")
 		p := &promptui.Prompt{Label: "Verification code"}
 		code, err := p.Run()
 		if err != nil {

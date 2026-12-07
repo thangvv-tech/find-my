@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"regexp"
 	"strings"
 
@@ -49,6 +50,7 @@ func WithHTTPClient(client *http.Client) Option {
 	return func(a *Account) {
 		if client != nil {
 			a.client = client
+			ensureCookieJar(a.client)
 		}
 	}
 }
@@ -78,11 +80,19 @@ type Account struct {
 	session          Session
 	password         string
 	store            Store
+	txHeaders        http.Header // cached for login transaction; nil when idle
+}
+
+func ensureCookieJar(client *http.Client) {
+	if client.Jar == nil {
+		client.Jar, _ = cookiejar.New(nil)
+	}
 }
 
 // New creates a logged-out account.
 func New(email string, provider anisette.Provider, options ...Option) *Account {
-	a := &Account{email: email, provider: provider, client: http.DefaultClient, gsaURL: defaultGSAURL, setupURL: defaultSetupURL, session: Session{Email: email, ClientID: randomID(), DeviceID: randomID()}}
+	a := &Account{email: email, provider: provider, client: &http.Client{Transport: http.DefaultTransport}, gsaURL: defaultGSAURL, setupURL: defaultSetupURL, session: Session{Email: email, ClientID: randomID(), DeviceID: randomID()}}
+	ensureCookieJar(a.client)
 	for _, option := range options {
 		option(a)
 	}
@@ -148,23 +158,32 @@ func (a *Account) AnisetteHeaders(ctx context.Context) (http.Header, error) {
 	if a.provider == nil {
 		return nil, fmt.Errorf("anisette provider is required")
 	}
-	headers, err := a.provider.Headers(ctx)
+	if a.txHeaders != nil {
+		return a.txHeaders, nil
+	}
+	return a.provider.Headers(ctx)
+}
+
+// anisetteHeadersTx returns cached transaction headers, fetching once if not yet cached.
+func (a *Account) anisetteHeadersTx(ctx context.Context) (http.Header, error) {
+	if a.txHeaders != nil {
+		return a.txHeaders, nil
+	}
+	h, err := a.provider.Headers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// The Anisette server owns OTP/machine state. Apple account requests must use
-	// this account's stable user and device IDs, not IDs returned by that server.
-	headers = headers.Clone()
-	headers.Set("X-Apple-I-MD-LU", base64.StdEncoding.EncodeToString([]byte(a.session.ClientID)))
-	headers.Set("X-Mme-Device-Id", strings.ToUpper(a.session.DeviceID))
-	headers.Set("X-Apple-I-SRL-NO", "0")
-	return headers, nil
+	a.txHeaders = h
+	return h, nil
 }
 
 // HTTPClient returns configured client for protocol clients.
 func (a *Account) HTTPClient() *http.Client { return a.client }
 
 // Login performs GrandSlam SRP then MobileMe login unless 2FA is required.
+// Anisette headers are fetched once and reused for the entire login transaction
+// (SRP init → SRP complete → optional 2FA → SRP retry) to keep the Apple OTP
+// consistent across all requests in the same handshake.
 func (a *Account) Login(ctx context.Context, password string) (LoginState, error) {
 	if a.provider == nil {
 		return LoggedOut, fmt.Errorf("anisette provider is required")
@@ -176,9 +195,19 @@ func (a *Account) Login(ctx context.Context, password string) (LoginState, error
 		return LoggedOut, fmt.Errorf("email and password are required")
 	}
 	a.password = password
+
+	// Fetch Anisette headers once; hold for entire transaction (including finishAfter2FA retry).
+	if _, err := a.anisetteHeadersTx(ctx); err != nil {
+		return LoggedOut, fmt.Errorf("get anisette headers: %w", err)
+	}
+
 	defer func() {
 		if a.session.SearchPartyToken != "" {
 			a.password = ""
+		}
+		// Clear transaction cache after login completes or fails fully (not during 2FA wait).
+		if a.session.SearchPartyToken != "" || (a.session.ADSID == "" && a.session.IDMSToken == "") {
+			a.txHeaders = nil
 		}
 	}()
 	state, err := a.authenticate(ctx, password)
@@ -238,9 +267,7 @@ func (a *Account) authenticate(ctx context.Context, password string) (LoginState
 	a.session.ADSID, _ = secure["adsid"].(string)
 	a.session.IDMSToken, _ = secure["GsIdmsToken"].(string)
 	authType := statusString(second, "au")
-	// Apple sometimes omits Status.au while still returning GsIdmsToken.
-	// That token is only issued for an unfinished second-factor flow.
-	if authType == "secondaryAuth" || authType == "trustedDeviceSecondaryAuth" || a.session.IDMSToken != "" {
+	if authType == "secondaryAuth" || authType == "trustedDeviceSecondaryAuth" {
 		return TwoFactorRequired, ErrTwoFactorRequired
 	}
 	if authType != "" {
@@ -368,17 +395,22 @@ func (a *Account) finishAfter2FA(ctx context.Context) (LoginState, error) {
 	if a.session.IDMSToken == "" || a.password == "" {
 		return TwoFactorRequired, ErrTwoFactorRequired
 	}
+	// Reuse the same Anisette snapshot from the original Login call so Apple sees
+	// the same OTP in both the SRP handshake and this post-2FA retry.
 	state, err := a.authenticate(ctx, a.password)
 	if err != nil && !errors.Is(err, ErrTwoFactorRequired) {
+		a.txHeaders = nil
 		return state, err
 	}
 	if state != Authenticated {
+		a.txHeaders = nil
 		return state, err
 	}
 	state, err = a.loginMobileMe(ctx)
 	if err == nil {
 		a.password = ""
 	}
+	a.txHeaders = nil
 	return state, err
 }
 
@@ -406,8 +438,12 @@ func (a *Account) twoFA(ctx context.Context, method, path string, body any, extr
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("User-Agent", "Xcode")
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", "Xcode")
+	}
 	req.Header.Set("Accept-Language", "en-us")
+	req.Header.Set("X-Apple-App-Info", "com.apple.gs.xcode.auth")
+	req.Header.Set("X-Xcode-Version", "11.2 (11B41)")
 	req.Header.Set("X-Apple-Identity-Token", base64.StdEncoding.EncodeToString([]byte(a.session.ADSID+":"+a.session.IDMSToken)))
 	for k, v := range extra {
 		req.Header[k] = v
@@ -419,7 +455,11 @@ func (a *Account) twoFA(ctx context.Context, method, path string, body any, extr
 	defer response.Body.Close()
 	data := readLimit(response.Body)
 	if response.StatusCode >= 400 {
-		return nil, fmt.Errorf("two-factor request rejected: %w", ErrUnauthorized)
+		detail := strings.TrimSpace(string(data))
+		if detail == "" {
+			return nil, fmt.Errorf("two-factor request rejected with status %d: %w", response.StatusCode, ErrUnauthorized)
+		}
+		return nil, fmt.Errorf("two-factor request rejected with status %d: %s: %w", response.StatusCode, detail, ErrUnauthorized)
 	}
 	return data, nil
 }

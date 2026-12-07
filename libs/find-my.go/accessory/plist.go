@@ -28,7 +28,19 @@ type devicePlist struct {
 	Model                 string       `plist:"model"`
 	Identifier            string       `plist:"identifier"`
 	GroupIdentifier       string       `plist:"groupIdentifier"`
+	SerialNumber          string       `plist:"serialNumber"`
+	DeviceClass           string       `plist:"deviceClass"` // "iPhone", "iPad", "Mac", etc.
 }
+
+// AccessoryType distinguishes between hardware accessories and Apple devices.
+type AccessoryType uint8
+
+const (
+	AccessoryTypeUnknown   AccessoryType = iota
+	AccessoryTypeAirTag                  // uses secondarySharedSecret
+	AccessoryTypeOpenHaystack            // fixed key, no rolling
+	AccessoryTypeIDevice                 // iPhone/iPad/Mac — uses secureLocationsSharedSecret
+)
 
 // DecryptRecord decrypts an Apple searchpartyd .record file (AES-128-GCM).
 // The encrypted format is a plist array: [nonce []byte, tag []byte, ciphertext []byte].
@@ -70,29 +82,31 @@ func RollingFromRecord(data, key []byte) (RollingKeySource, error) {
 
 // AccessoryInfo holds metadata alongside a RollingKeySource.
 type AccessoryInfo struct {
-	Source     RollingKeySource
-	Name       string
-	Model      string
-	Identifier string
-	PairedAt   time.Time
+	Source       RollingKeySource
+	Type         AccessoryType
+	Name         string
+	Model        string
+	Identifier   string
+	SerialNumber string
+	PairedAt     time.Time
 }
 
 // ExportedKey is the portable JSON representation of a rolling key — safe to store on a server.
 type ExportedKey struct {
-	Type       string `json:"type"`      // "rolling"
-	MasterKey  string `json:"masterKey"` // base64, 28 bytes
-	SKN        string `json:"skn"`       // base64, 32 bytes (primary shared secret)
-	SKS        string `json:"sks"`       // base64, 32 bytes (secondary shared secret)
-	PairedAt   string `json:"pairedAt"`  // RFC3339 UTC
-	Name       string `json:"name,omitempty"`
-	Model      string `json:"model,omitempty"`
-	Identifier string `json:"identifier,omitempty"`
+	Type         string `json:"type"`                   // "rolling"
+	DeviceKind   string `json:"deviceKind,omitempty"`   // "airtag", "idevice", ""
+	MasterKey    string `json:"masterKey"`              // base64, 28 bytes
+	SKN          string `json:"skn"`                    // base64, 32 bytes (primary shared secret)
+	SKS          string `json:"sks"`                    // base64, 32 bytes (secondary shared secret)
+	PairedAt     string `json:"pairedAt"`               // RFC3339 UTC
+	Name         string `json:"name,omitempty"`
+	Model        string `json:"model,omitempty"`
+	Identifier   string `json:"identifier,omitempty"`
+	SerialNumber string `json:"serialNumber,omitempty"`
 }
 
-// ListAccessories scans dir/OwnedBeacons/*.record and returns all decrypted accessories.
-// key is the BeaconStoreKey from macOS Keychain (see KeychainBeaconStoreKey on macOS).
-func ListAccessories(dir string, key []byte) ([]AccessoryInfo, error) {
-	pattern := filepath.Join(dir, "OwnedBeacons", "*.record")
+// listRecords scans a glob pattern for .record files, decrypts each, and returns AccessoryInfo list.
+func listRecords(pattern string, key []byte, kind AccessoryType) ([]AccessoryInfo, error) {
 	paths, err := filepath.Glob(pattern)
 	if err != nil {
 		return nil, err
@@ -114,13 +128,40 @@ func ListAccessories(dir string, key []byte) ([]AccessoryInfo, error) {
 		var d devicePlist
 		_ = apple.DecodePlist(plain, &d)
 		result = append(result, AccessoryInfo{
-			Source:     src,
-			Model:      d.Model,
-			Identifier: d.Identifier,
-			PairedAt:   d.PairingDate.UTC(),
+			Source:       src,
+			Type:         kind,
+			Model:        d.Model,
+			Identifier:   d.Identifier,
+			SerialNumber: d.SerialNumber,
+			PairedAt:     d.PairingDate.UTC(),
 		})
 	}
 	return result, nil
+}
+
+// ListAccessories scans dir/OwnedBeacons/*.record and returns all decrypted AirTag accessories.
+// key is the BeaconStoreKey from macOS Keychain (see KeychainBeaconStoreKey on macOS).
+func ListAccessories(dir string, key []byte) ([]AccessoryInfo, error) {
+	return listRecords(filepath.Join(dir, "OwnedBeacons", "*.record"), key, AccessoryTypeAirTag)
+}
+
+// ListDevices scans dir/OwnedDevices/*.record and returns iDevices (iPhone/iPad/Mac) with location sharing.
+// key is the BeaconStoreKey from macOS Keychain.
+func ListDevices(dir string, key []byte) ([]AccessoryInfo, error) {
+	return listRecords(filepath.Join(dir, "OwnedDevices", "*.record"), key, AccessoryTypeIDevice)
+}
+
+// ListAll returns both accessories and iDevices combined.
+func ListAll(dir string, key []byte) ([]AccessoryInfo, error) {
+	accessories, err := ListAccessories(dir, key)
+	if err != nil {
+		return nil, err
+	}
+	devices, err := ListDevices(dir, key)
+	if err != nil {
+		return nil, err
+	}
+	return append(accessories, devices...), nil
 }
 
 // ExportAccessoryInfo serializes an AccessoryInfo to a portable ExportedKey.
@@ -129,15 +170,24 @@ func ExportAccessoryInfo(info AccessoryInfo) (ExportedKey, error) {
 	if !ok {
 		return ExportedKey{}, fmt.Errorf("cannot export custom rolling key source")
 	}
+	kind := ""
+	switch info.Type {
+	case AccessoryTypeAirTag:
+		kind = "airtag"
+	case AccessoryTypeIDevice:
+		kind = "idevice"
+	}
 	return ExportedKey{
-		Type:       "rolling",
-		MasterKey:  base64.StdEncoding.EncodeToString(r.master),
-		SKN:        base64.StdEncoding.EncodeToString(r.primary),
-		SKS:        base64.StdEncoding.EncodeToString(r.secondary),
-		PairedAt:   info.PairedAt.UTC().Format(time.RFC3339),
-		Name:       info.Name,
-		Model:      info.Model,
-		Identifier: info.Identifier,
+		Type:         "rolling",
+		DeviceKind:   kind,
+		MasterKey:    base64.StdEncoding.EncodeToString(r.master),
+		SKN:          base64.StdEncoding.EncodeToString(r.primary),
+		SKS:          base64.StdEncoding.EncodeToString(r.secondary),
+		PairedAt:     info.PairedAt.UTC().Format(time.RFC3339),
+		Name:         info.Name,
+		Model:        info.Model,
+		Identifier:   info.Identifier,
+		SerialNumber: info.SerialNumber,
 	}, nil
 }
 
