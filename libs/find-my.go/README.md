@@ -129,6 +129,30 @@ findmy-cli login me@apple.id
 # Logged in as me@apple.id
 ```
 
+#### Apple TLS certificate on Linux
+
+`findmy-cli login` connects directly to `https://gsa.apple.com`. If login fails with `x509: certificate signed by unknown authority` or `self-signed certificate in certificate chain`, verify the system certificate store first:
+
+```bash
+curl -I https://gsa.apple.com
+```
+
+Apple sends an `Apple Root CA` chain. Some Linux CA bundles do not include this root. Download it only from Apple's Certificate Authority site, convert it to PEM, then add it to Ubuntu's system trust store:
+
+```bash
+cd /tmp
+curl -fLO https://www.apple.com/appleca/AppleIncRootCertificate.cer
+openssl x509 -inform DER -in AppleIncRootCertificate.cer -out AppleIncRootCertificate.crt
+sudo install -m 0644 AppleIncRootCertificate.crt \
+  /usr/local/share/ca-certificates/apple-inc-root-ca.crt
+sudo update-ca-certificates
+curl -I https://gsa.apple.com
+```
+
+Retry login only after `curl` completes without an SSL certificate error. Do not disable TLS verification with `NODE_TLS_REJECT_UNAUTHORIZED=0`, `curl -k`, or Go `InsecureSkipVerify`.
+
+If the certificate issuer is not Apple, do not install it. Disable the VPN, proxy, antivirus HTTPS scanning, or network TLS inspection that injected it instead.
+
 If two-factor authentication is required:
 
 ```

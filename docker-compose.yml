@@ -19,9 +19,12 @@ services:
 
   anisette:
     container_name: findmy-anisette
-    image: dadoum/anisette-v3-server:latest
+    image: ghcr.io/fdkevin0/anisette-server-rs:0.2.1
+    command: ["--backend", "windows"]
+    ports:
+      - "6969:6969"
     volumes:
-      - anisette_data:/home/Alcoholic/.config/anisette-v3
+      - anisette_data:/data
     restart: unless-stopped
 
   backend:

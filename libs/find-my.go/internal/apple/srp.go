@@ -26,14 +26,16 @@ func NewSRPClient() (*SRPClient, error) {
 
 func (c *SRPClient) Public() []byte { return pad(c.A) }
 
-// Proof derives M1 and session key given Apple challenge values and a pre-derived password.
+// Proof derives Apple GSA's SRP-6a M1 and session key from a pre-derived password.
 func (c *SRPClient) Proof(username string, password, salt, serverPublic []byte) ([]byte, []byte, error) {
 	B := new(big.Int).SetBytes(serverPublic)
 	if B.Sign() == 0 || new(big.Int).Mod(B, srpN).Sign() == 0 {
 		return nil, nil, fmt.Errorf("invalid SRP server public key")
 	}
-	x := new(big.Int).SetBytes(hash(salt, password))
-	k := new(big.Int).SetBytes(hash(pad(srpN), pad(srpG)))
+
+	// GSA omits the identity from x: H(s | H(":" | password)).
+	x := new(big.Int).SetBytes(hash(salt, hash([]byte(":"), password)))
+	k := new(big.Int).SetBytes(hash(bigBytes(srpN), pad(srpG)))
 	u := new(big.Int).SetBytes(hash(pad(c.A), pad(B)))
 	gx := new(big.Int).Exp(srpG, x, srpN)
 	base := new(big.Int).Mul(k, gx)
@@ -42,13 +44,15 @@ func (c *SRPClient) Proof(username string, password, salt, serverPublic []byte) 
 	exponent := new(big.Int).Mul(u, x)
 	exponent.Add(exponent, c.a)
 	shared := new(big.Int).Exp(base, exponent, srpN)
-	key := hash(pad(shared))
-	hn, hg := hash(pad(srpN)), hash(pad(srpG))
+	key := hash(bigBytes(shared))
+
+	// GSA M1: H(H(N) xor H(PAD(g)) | H(username) | s | A | B | K).
+	hn, hg := hash(bigBytes(srpN)), hash(pad(srpG))
 	xor := make([]byte, len(hn))
 	for i := range xor {
 		xor[i] = hn[i] ^ hg[i]
 	}
-	proof := hash(xor, hash([]byte(username)), salt, pad(c.A), pad(B), key)
+	proof := hash(xor, hash([]byte(username)), salt, bigBytes(c.A), bigBytes(B), key)
 	return proof, key, nil
 }
 
@@ -59,4 +63,9 @@ func hash(parts ...[]byte) []byte {
 	}
 	return h.Sum(nil)
 }
+
+func bigBytes(value *big.Int) []byte {
+	return value.Bytes()
+}
+
 func pad(value *big.Int) []byte { result := make([]byte, 256); value.FillBytes(result); return result }

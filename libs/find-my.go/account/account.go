@@ -148,7 +148,17 @@ func (a *Account) AnisetteHeaders(ctx context.Context) (http.Header, error) {
 	if a.provider == nil {
 		return nil, fmt.Errorf("anisette provider is required")
 	}
-	return a.provider.Headers(ctx)
+	headers, err := a.provider.Headers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The Anisette server owns OTP/machine state. Apple account requests must use
+	// this account's stable user and device IDs, not IDs returned by that server.
+	headers = headers.Clone()
+	headers.Set("X-Apple-I-MD-LU", base64.StdEncoding.EncodeToString([]byte(a.session.ClientID)))
+	headers.Set("X-Mme-Device-Id", strings.ToUpper(a.session.DeviceID))
+	headers.Set("X-Apple-I-SRL-NO", "0")
+	return headers, nil
 }
 
 // HTTPClient returns configured client for protocol clients.
@@ -197,7 +207,7 @@ func (a *Account) authenticate(ctx context.Context, password string) (LoginState
 	salt, ok1 := first["s"].([]byte)
 	server, ok2 := first["B"].([]byte)
 	iterations, ok3 := asInt(first["i"])
-	challenge, ok4 := first["c"].([]byte)
+	challenge, ok4 := first["c"].(string)
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		return LoggedOut, fmt.Errorf("invalid SRP challenge")
 	}
@@ -226,9 +236,11 @@ func (a *Account) authenticate(ctx context.Context, password string) (LoginState
 		return LoggedOut, err
 	}
 	a.session.ADSID, _ = secure["adsid"].(string)
+	a.session.IDMSToken, _ = secure["GsIdmsToken"].(string)
 	authType := statusString(second, "au")
-	if authType == "secondaryAuth" || authType == "trustedDeviceSecondaryAuth" {
-		a.session.IDMSToken, _ = secure["GsIdmsToken"].(string)
+	// Apple sometimes omits Status.au while still returning GsIdmsToken.
+	// That token is only issued for an unfinished second-factor flow.
+	if authType == "secondaryAuth" || authType == "trustedDeviceSecondaryAuth" || a.session.IDMSToken != "" {
 		return TwoFactorRequired, ErrTwoFactorRequired
 	}
 	if authType != "" {
@@ -250,7 +262,7 @@ func grandSlamCPD(headers http.Header) map[string]any {
 	for _, key := range []string{
 		"X-Apple-I-MD", "X-Apple-I-MD-M", "X-Apple-I-MD-LU", "X-Apple-I-SRL-NO",
 		"X-Apple-I-Client-Time", "X-Apple-I-TimeZone", "X-Apple-Locale", "X-Mme-Device-Id",
-		"X-Apple-I-MD-RINFO", "X-Mme-Client-Info", "loc",
+		"X-Apple-I-MD-RINFO", "X-MMe-Client-Info", "loc",
 	} {
 		if value := headers.Get(key); value != "" {
 			cpd[key] = value
@@ -260,7 +272,7 @@ func grandSlamCPD(headers http.Header) map[string]any {
 }
 
 func (a *Account) grandSlam(ctx context.Context, parameters map[string]any) (map[string]any, error) {
-	headers, err := a.provider.Headers(ctx)
+	headers, err := a.AnisetteHeaders(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("get anisette headers: %w", err)
 	}
@@ -275,13 +287,21 @@ func (a *Account) grandSlam(ctx context.Context, parameters map[string]any) (map
 	}
 	req.Header.Set("Content-Type", "text/x-xml-plist")
 	req.Header.Set("Accept", "*/*")
-	req.Header.Set("User-Agent", "akd/1.0 CFNetwork/978.0.7 Darwin/18.7.0")
+	req.Header.Set("User-Agent", headers.Get("User-Agent"))
+	req.Header.Set("X-MMe-Client-Info", headers.Get("X-MMe-Client-Info"))
 	response, err := a.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("GrandSlam request: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 400 {
+		payload, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+		var envelope map[string]map[string]any
+		if apple.DecodePlist(payload, &envelope) == nil {
+			if status := envelope["Response"]["Status"]; status != nil {
+				return nil, fmt.Errorf("GrandSlam status %d: %v", response.StatusCode, status)
+			}
+		}
 		return nil, fmt.Errorf("GrandSlam status %d: %w", response.StatusCode, ErrUnauthorized)
 	}
 	var envelope map[string]map[string]any
@@ -366,7 +386,7 @@ func (a *Account) twoFA(ctx context.Context, method, path string, body any, extr
 	if a.session.ADSID == "" || a.session.IDMSToken == "" {
 		return nil, ErrTwoFactorRequired
 	}
-	headers, err := a.provider.Headers(ctx)
+	headers, err := a.AnisetteHeaders(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +428,7 @@ func (a *Account) loginMobileMe(ctx context.Context) (LoginState, error) {
 	if a.session.IDMSPET == "" {
 		return Authenticated, fmt.Errorf("missing MobileMe token")
 	}
-	headers, err := a.provider.Headers(ctx)
+	headers, err := a.AnisetteHeaders(ctx)
 	if err != nil {
 		return Authenticated, err
 	}
@@ -438,10 +458,10 @@ func (a *Account) loginMobileMe(ctx context.Context) (LoginState, error) {
 	delegates, _ := decoded["delegates"].(map[string]any)
 	mobile, _ := delegates["com.apple.mobileme"].(map[string]any)
 	if status, ok := asInt(mobile["status"]); ok && status != 0 {
-		return Authenticated, fmt.Errorf("MobileMe login rejected: %w", ErrUnauthorized)
+		return Authenticated, fmt.Errorf("MobileMe login rejected (%d): %s", status, statusMessage(mobile, decoded))
 	}
 	if status, ok := asInt(decoded["status"]); ok && status != 0 {
-		return Authenticated, fmt.Errorf("MobileMe login rejected: %w", ErrUnauthorized)
+		return Authenticated, fmt.Errorf("MobileMe login rejected (%d): %s", status, statusMessage(decoded, mobile))
 	}
 	service, _ := mobile["service-data"].(map[string]any)
 	tokens, _ := service["tokens"].(map[string]any)
@@ -584,10 +604,22 @@ func statusString(v map[string]any, key string) string {
 	s, _ := status[key].(string)
 	return s
 }
+func statusMessage(values ...map[string]any) string {
+	for _, value := range values {
+		if message, ok := value["status-message"].(string); ok && message != "" {
+			return message
+		}
+	}
+	return "no status message"
+}
+
 func statusError(v map[string]any) error {
 	status, _ := v["Status"].(map[string]any)
 	if ec, ok := asInt(status["ec"]); ok && ec != 0 {
-		return ErrUnauthorized
+		if message, ok := status["em"].(string); ok && message != "" {
+			return fmt.Errorf("Apple authentication failed (%d): %s", ec, message)
+		}
+		return fmt.Errorf("Apple authentication failed (%d)", ec)
 	}
 	return nil
 }

@@ -20,8 +20,9 @@ func TestGrandSlamCPDPreservesAppleHeaderCase(t *testing.T) {
 	headers := http.Header{}
 	headers.Set("X-Apple-I-MD", "md")
 	headers.Set("X-Mme-Device-Id", "device")
+	headers.Set("X-MMe-Client-Info", "client")
 	cpd := grandSlamCPD(headers)
-	if cpd["X-Apple-I-MD"] != "md" || cpd["X-Mme-Device-Id"] != "device" {
+	if cpd["X-Apple-I-MD"] != "md" || cpd["X-Mme-Device-Id"] != "device" || cpd["X-MMe-Client-Info"] != "client" {
 		t.Fatalf("cpd=%#v", cpd)
 	}
 	if _, exists := cpd["X-Apple-I-Md"]; exists {

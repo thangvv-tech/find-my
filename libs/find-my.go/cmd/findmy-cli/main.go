@@ -294,6 +294,13 @@ func runFetch(ctx context.Context, sf *sharedFlags, f *fetchFlags) error {
 			if err := completeTwoFactor(ctx, acc); err != nil {
 				return err
 			}
+			state, err = acc.Login(ctx, password)
+			if errors.Is(err, account.ErrTwoFactorRequired) || state == account.TwoFactorRequired {
+				return fmt.Errorf("Apple account still requires 2FA")
+			}
+			if err != nil {
+				return err
+			}
 		} else if err != nil {
 			return err
 		}

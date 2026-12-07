@@ -54,7 +54,7 @@ func (p *RemoteProvider) Headers(ctx context.Context) (http.Header, error) {
 	}
 	headers := make(http.Header)
 	for _, key := range []string{
-		"X-Apple-I-MD", "X-Apple-I-MD-M", "X-Apple-I-MD-LU", "X-Apple-I-SRL-NO",
+		"User-Agent", "X-Apple-I-MD", "X-Apple-I-MD-M", "X-Apple-I-MD-LU", "X-Apple-I-SRL-NO",
 		"X-Apple-I-Client-Time", "X-Apple-I-TimeZone", "X-Apple-Locale", "X-Mme-Device-Id",
 	} {
 		if value := values[key]; value != "" {
@@ -62,7 +62,7 @@ func (p *RemoteProvider) Headers(ctx context.Context) (http.Header, error) {
 		}
 	}
 	headers.Set("X-Apple-I-MD-RINFO", first(values["X-Apple-I-MD-RINFO"], "17106176"))
-	headers.Set("X-Mme-Client-Info", first(values["X-Mme-Client-Info"], values["X-MMe-Client-Info"]))
+	headers.Set("X-MMe-Client-Info", first(values["X-MMe-Client-Info"], values["X-Mme-Client-Info"]))
 	headers.Set("loc", first(values["loc"], values["X-Apple-Locale"]))
 	return headers, nil
 }
