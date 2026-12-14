@@ -164,36 +164,15 @@ func TestTrustedDeviceRequestsUseXcodeAppHeaders(t *testing.T) {
 	_, _ = a.SubmitTrustedDevice2FA(context.Background(), "123456")
 }
 
-func TestLoginCachesAnisetteHeadersForTransaction(t *testing.T) {
-	calls := 0
-	var providerFn func(context.Context) (http.Header, error)
-	providerFn = func(_ context.Context) (http.Header, error) {
-		calls++
-		h := http.Header{}
-		h.Set("X-Apple-I-MD", "otp-fixed")
-		return h, nil
-	}
-	type fnProvider struct{ fn func(context.Context) (http.Header, error) }
-	fp := &fnProvider{fn: providerFn}
-	_ = fp // just verify provider.Headers is called once per Login not multiple times
-
-	// Use headersProvider (always returns same headers). Verify txHeaders is set.
-	a := New("u@example.com", headersProvider{})
-	if a.txHeaders != nil {
-		t.Fatal("txHeaders should start nil")
-	}
-	// Simulate: anisetteHeadersTx sets txHeaders
-	h, err := a.anisetteHeadersTx(context.Background())
-	if err != nil || h == nil {
-		t.Fatalf("anisetteHeadersTx err=%v", err)
-	}
-	if a.txHeaders == nil {
-		t.Fatal("txHeaders must be set after anisetteHeadersTx")
-	}
-	// Second call returns same pointer (cached)
-	h2, _ := a.anisetteHeadersTx(context.Background())
-	if h2.Get("X-Apple-I-MD") != h.Get("X-Apple-I-MD") {
-		t.Fatal("cached headers mismatch")
+func TestNeedsSecondFactorFollowsStatusAU(t *testing.T) {
+	for au, want := range map[string]bool{
+		"trustedDeviceSecondaryAuth": true,
+		"secondaryAuth":              true,
+		"":                           false, // GsIdmsToken alone is not a 2FA signal; Apple answers 401 to 2FA calls
+	} {
+		if got := needsSecondFactor(au); got != want {
+			t.Errorf("needsSecondFactor(%q)=%t want %t", au, got, want)
+		}
 	}
 }
 

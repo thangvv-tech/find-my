@@ -88,6 +88,24 @@ func runLogin(ctx context.Context, sf *sharedFlags, email string) error {
 	}
 	acc := account.NewFromStore(email, store, provider)
 	state, err := acc.Login(ctx, password)
+	if errors.Is(err, account.ErrDeviceApprovalRequired) {
+		if strings.Contains(err.Error(), "try again later") {
+			return fmt.Errorf("Apple is rate-limiting this account. Wait 15–30 minutes then retry: %w", err)
+		}
+		fmt.Println("Apple sent a verification code to your trusted device.")
+		fmt.Println("If no code appeared, press Enter to retry without a code.")
+		p := &promptui.Prompt{Label: "6-digit code (or Enter to skip)"}
+		code, pErr := p.Run()
+		if pErr != nil && pErr.Error() != "^C" {
+			return pErr
+		}
+		code = strings.TrimSpace(code)
+		if code != "" {
+			state, err = acc.SubmitDeviceApprovalCode(ctx, code)
+		} else {
+			state, err = acc.RetryMobileMe(ctx)
+		}
+	}
 	if errors.Is(err, account.ErrTwoFactorRequired) || state == account.TwoFactorRequired {
 		if err := completeTwoFactor(ctx, acc); err != nil {
 			return err
@@ -480,7 +498,10 @@ func completeTwoFactor(ctx context.Context, acc *account.Account) error {
 	}
 
 	if methodIdx == 0 { // Trusted Device
-		fmt.Println("Enter the verification code shown on your trusted device.")
+		if err := acc.RequestTrustedDevice2FA(ctx); err != nil {
+			return fmt.Errorf("Apple refused to send a trusted-device prompt, so no code will arrive: %w", err)
+		}
+		fmt.Println("Tap Allow on your trusted device, then enter the code it shows.")
 		p := &promptui.Prompt{Label: "Verification code"}
 		code, err := p.Run()
 		if err != nil {

@@ -10,4 +10,7 @@ var (
 	ErrUnauthorized = errors.New("unauthorized")
 	// ErrInvalidSession reports malformed or incomplete persisted session data.
 	ErrInvalidSession = errors.New("invalid session")
+	// ErrDeviceApprovalRequired reports that Apple sent a "new device sign-in" notification
+	// and is waiting for the user to tap Allow before completing MobileMe login.
+	ErrDeviceApprovalRequired = errors.New("Apple device approval pending: tap Allow on your trusted device")
 )

@@ -24,6 +24,9 @@ type Location struct {
 	Timestamp    time.Time
 	Confidence   float64
 	BatteryLevel uint8
+	// Status is the raw status byte from the decrypted payload.
+	// BatteryLevel == Status >> 6.
+	Status uint8
 }
 
 // Decode decrypts one base64-encoded Search Party report.
@@ -72,7 +75,7 @@ func decryptReport(key accessory.KeyPair, payload []byte) (Location, error) {
 	}
 	return Location{
 		Latitude: latitude, Longitude: longitude, Accuracy: float64(plaintext[8]), Timestamp: timestamp,
-		Confidence: confidence, BatteryLevel: status >> 6,
+		Confidence: confidence, BatteryLevel: status >> 6, Status: status,
 	}, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/thangvv-tech/find-my-go/accessory"
@@ -98,30 +99,60 @@ func (c *Client) Fetch(ctx context.Context, source accessory.KeySource, from, to
 		if err != nil {
 			return nil, err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.fetchURL, bytes.NewReader(body))
-		if err != nil {
-			return nil, err
+		doRequest := func(d, t string) (int, []byte, error) {
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.fetchURL, bytes.NewReader(body))
+			if err != nil {
+				return 0, nil, err
+			}
+			req.Header = headers.Clone()
+			req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(d+":"+t)))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := c.account.HTTPClient().Do(req)
+			if err != nil {
+				return 0, nil, fmt.Errorf("fetch reports: %w", err)
+			}
+			b, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+			resp.Body.Close()
+			return resp.StatusCode, b, readErr
 		}
-		req.Header = headers.Clone()
-		req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(dsid+":"+token)))
-		req.Header.Set("Content-Type", "application/json")
-		response, err := c.account.HTTPClient().Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("fetch reports: %w", err)
+
+		// Retry up to 5 times on empty body (Apple server bug, mirrors FindMy.py).
+		var statusCode int
+		var data []byte
+		for i := range 5 {
+			statusCode, data, err = doRequest(dsid, token)
+			if err != nil {
+				return nil, err
+			}
+			if statusCode != 200 || strings.TrimSpace(string(data)) != "" {
+				break
+			}
+			time.Sleep(time.Duration(2*(i+1)) * time.Second)
 		}
-		data, readErr := io.ReadAll(io.LimitReader(response.Body, 8<<20))
-		response.Body.Close()
-		if readErr != nil {
-			return nil, readErr
+
+		// 401: re-auth once then retry.
+		if statusCode == 401 {
+			if reErr := c.account.Reauth(ctx); reErr != nil {
+				return nil, fmt.Errorf("fetch reports: reauth failed: %w", reErr)
+			}
+			dsid, token, err = c.account.SearchPartyCredentials()
+			if err != nil {
+				return nil, err
+			}
+			statusCode, data, err = doRequest(dsid, token)
+			if err != nil {
+				return nil, err
+			}
 		}
-		if response.StatusCode >= 400 {
-			return nil, fmt.Errorf("fetch reports status %d", response.StatusCode)
+
+		if statusCode >= 400 {
+			return nil, fmt.Errorf("fetch reports status %d", statusCode)
 		}
 		var decoded struct {
 			AcsnLocations struct {
-				StatusCode string `json:"statusCode"`
+				StatusCode      string `json:"statusCode"`
 				LocationPayload []struct {
-					ID string `json:"id"`
+					ID           string   `json:"id"`
 					LocationInfo []string `json:"locationInfo"`
 				} `json:"locationPayload"`
 			} `json:"acsnLocations"`

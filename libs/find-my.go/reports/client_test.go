@@ -35,15 +35,15 @@ func TestFetchSendsCredentialsAndOneSearchPerKey(t *testing.T) {
 		var body struct {
 			ClientContext struct {
 				ClientBundleIdentifier string `json:"clientBundleIdentifier"`
-				Policy string `json:"policy"`
+				Policy                 string `json:"policy"`
 			} `json:"clientContext"`
 			Fetch []struct {
-				KeyType int `json:"keyType"`
-				PrimaryIDs []string `json:"primaryIds"`
-				SecondaryIDs []string `json:"secondaryIds"`
-				StartDate int64 `json:"startDate"`
-				StartDateSecondary int64 `json:"startDateSecondary"`
-				EndDate int64 `json:"endDate"`
+				KeyType            int      `json:"keyType"`
+				PrimaryIDs         []string `json:"primaryIds"`
+				SecondaryIDs       []string `json:"secondaryIds"`
+				StartDate          int64    `json:"startDate"`
+				StartDateSecondary int64    `json:"startDateSecondary"`
+				EndDate            int64    `json:"endDate"`
 			} `json:"fetch"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

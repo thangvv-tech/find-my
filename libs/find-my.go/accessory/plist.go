@@ -36,10 +36,10 @@ type devicePlist struct {
 type AccessoryType uint8
 
 const (
-	AccessoryTypeUnknown   AccessoryType = iota
-	AccessoryTypeAirTag                  // uses secondarySharedSecret
-	AccessoryTypeOpenHaystack            // fixed key, no rolling
-	AccessoryTypeIDevice                 // iPhone/iPad/Mac — uses secureLocationsSharedSecret
+	AccessoryTypeUnknown      AccessoryType = iota
+	AccessoryTypeAirTag                     // uses secondarySharedSecret
+	AccessoryTypeOpenHaystack               // fixed key, no rolling
+	AccessoryTypeIDevice                    // iPhone/iPad/Mac — uses secureLocationsSharedSecret
 )
 
 // DecryptRecord decrypts an Apple searchpartyd .record file (AES-128-GCM).
@@ -93,12 +93,12 @@ type AccessoryInfo struct {
 
 // ExportedKey is the portable JSON representation of a rolling key — safe to store on a server.
 type ExportedKey struct {
-	Type         string `json:"type"`                   // "rolling"
-	DeviceKind   string `json:"deviceKind,omitempty"`   // "airtag", "idevice", ""
-	MasterKey    string `json:"masterKey"`              // base64, 28 bytes
-	SKN          string `json:"skn"`                    // base64, 32 bytes (primary shared secret)
-	SKS          string `json:"sks"`                    // base64, 32 bytes (secondary shared secret)
-	PairedAt     string `json:"pairedAt"`               // RFC3339 UTC
+	Type         string `json:"type"`                 // "rolling"
+	DeviceKind   string `json:"deviceKind,omitempty"` // "airtag", "idevice", ""
+	MasterKey    string `json:"masterKey"`            // base64, 28 bytes
+	SKN          string `json:"skn"`                  // base64, 32 bytes (primary shared secret)
+	SKS          string `json:"sks"`                  // base64, 32 bytes (secondary shared secret)
+	PairedAt     string `json:"pairedAt"`             // RFC3339 UTC
 	Name         string `json:"name,omitempty"`
 	Model        string `json:"model,omitempty"`
 	Identifier   string `json:"identifier,omitempty"`

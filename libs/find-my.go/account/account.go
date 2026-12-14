@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"os"
 	"regexp"
 	"strings"
 
@@ -80,7 +81,15 @@ type Account struct {
 	session          Session
 	password         string
 	store            Store
-	txHeaders        http.Header // cached for login transaction; nil when idle
+}
+
+var debugAuth = os.Getenv("FINDMY_DEBUG") != ""
+
+// debugf prints sanitized auth diagnostics; never pass secrets.
+func debugf(format string, args ...any) {
+	if debugAuth {
+		fmt.Fprintf(os.Stderr, "[findmy] "+format+"\n", args...)
+	}
 }
 
 func ensureCookieJar(client *http.Client) {
@@ -158,32 +167,13 @@ func (a *Account) AnisetteHeaders(ctx context.Context) (http.Header, error) {
 	if a.provider == nil {
 		return nil, fmt.Errorf("anisette provider is required")
 	}
-	if a.txHeaders != nil {
-		return a.txHeaders, nil
-	}
 	return a.provider.Headers(ctx)
-}
-
-// anisetteHeadersTx returns cached transaction headers, fetching once if not yet cached.
-func (a *Account) anisetteHeadersTx(ctx context.Context) (http.Header, error) {
-	if a.txHeaders != nil {
-		return a.txHeaders, nil
-	}
-	h, err := a.provider.Headers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	a.txHeaders = h
-	return h, nil
 }
 
 // HTTPClient returns configured client for protocol clients.
 func (a *Account) HTTPClient() *http.Client { return a.client }
 
 // Login performs GrandSlam SRP then MobileMe login unless 2FA is required.
-// Anisette headers are fetched once and reused for the entire login transaction
-// (SRP init → SRP complete → optional 2FA → SRP retry) to keep the Apple OTP
-// consistent across all requests in the same handshake.
 func (a *Account) Login(ctx context.Context, password string) (LoginState, error) {
 	if a.provider == nil {
 		return LoggedOut, fmt.Errorf("anisette provider is required")
@@ -195,19 +185,9 @@ func (a *Account) Login(ctx context.Context, password string) (LoginState, error
 		return LoggedOut, fmt.Errorf("email and password are required")
 	}
 	a.password = password
-
-	// Fetch Anisette headers once; hold for entire transaction (including finishAfter2FA retry).
-	if _, err := a.anisetteHeadersTx(ctx); err != nil {
-		return LoggedOut, fmt.Errorf("get anisette headers: %w", err)
-	}
-
 	defer func() {
 		if a.session.SearchPartyToken != "" {
 			a.password = ""
-		}
-		// Clear transaction cache after login completes or fails fully (not during 2FA wait).
-		if a.session.SearchPartyToken != "" || (a.session.ADSID == "" && a.session.IDMSToken == "") {
-			a.txHeaders = nil
 		}
 	}()
 	state, err := a.authenticate(ctx, password)
@@ -267,7 +247,8 @@ func (a *Account) authenticate(ctx context.Context, password string) (LoginState
 	a.session.ADSID, _ = secure["adsid"].(string)
 	a.session.IDMSToken, _ = secure["GsIdmsToken"].(string)
 	authType := statusString(second, "au")
-	if authType == "secondaryAuth" || authType == "trustedDeviceSecondaryAuth" {
+	debugf("SRP complete: au=%q GsIdmsToken=%t", authType, a.session.IDMSToken != "")
+	if needsSecondFactor(authType) {
 		return TwoFactorRequired, ErrTwoFactorRequired
 	}
 	if authType != "" {
@@ -282,6 +263,11 @@ func (a *Account) authenticate(ctx context.Context, password string) (LoginState
 		return LoggedOut, fmt.Errorf("invalid secure payload")
 	}
 	return Authenticated, nil
+}
+
+// needsSecondFactor mirrors find-my.js and FindMy.py: only Status.au signals 2FA.
+func needsSecondFactor(au string) bool {
+	return au == "secondaryAuth" || au == "trustedDeviceSecondaryAuth"
 }
 
 func grandSlamCPD(headers http.Header) map[string]any {
@@ -321,8 +307,10 @@ func (a *Account) grandSlam(ctx context.Context, parameters map[string]any) (map
 		return nil, fmt.Errorf("GrandSlam request: %w", err)
 	}
 	defer response.Body.Close()
+	debugf("GrandSlam o=%v: HTTP %d", parameters["o"], response.StatusCode)
 	if response.StatusCode >= 400 {
 		payload, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+		debugf("GrandSlam error body: %d bytes, content-type=%q", len(payload), response.Header.Get("Content-Type"))
 		var envelope map[string]map[string]any
 		if apple.DecodePlist(payload, &envelope) == nil {
 			if status := envelope["Response"]["Status"]; status != nil {
@@ -395,23 +383,53 @@ func (a *Account) finishAfter2FA(ctx context.Context) (LoginState, error) {
 	if a.session.IDMSToken == "" || a.password == "" {
 		return TwoFactorRequired, ErrTwoFactorRequired
 	}
-	// Reuse the same Anisette snapshot from the original Login call so Apple sees
-	// the same OTP in both the SRP handshake and this post-2FA retry.
 	state, err := a.authenticate(ctx, a.password)
-	if err != nil && !errors.Is(err, ErrTwoFactorRequired) {
-		a.txHeaders = nil
-		return state, err
-	}
-	if state != Authenticated {
-		a.txHeaders = nil
+	if err != nil || state != Authenticated {
 		return state, err
 	}
 	state, err = a.loginMobileMe(ctx)
 	if err == nil {
 		a.password = ""
 	}
-	a.txHeaders = nil
 	return state, err
+}
+
+// Reauth re-runs SRP + MobileMe using the saved password to refresh expired Search Party credentials.
+// Called automatically by the reports client on 401. Returns ErrUnauthorized if no password is cached.
+func (a *Account) Reauth(ctx context.Context) error {
+	if a.password == "" {
+		return fmt.Errorf("no cached credentials for reauth: %w", ErrUnauthorized)
+	}
+	state, err := a.authenticate(ctx, a.password)
+	if err != nil || state != Authenticated {
+		return err
+	}
+	_, err = a.loginMobileMe(ctx)
+	return err
+}
+
+// RetryMobileMe retries MobileMe login after the user has tapped Allow on the device approval popup.
+// Call this only after Login returns ErrDeviceApprovalRequired.
+func (a *Account) RetryMobileMe(ctx context.Context) (LoginState, error) {
+	return a.loginMobileMe(ctx)
+}
+
+// SubmitDeviceApprovalCode validates the 6-digit code shown on a trusted device (new-device sign-in flow)
+// and retries MobileMe login using the existing session tokens — without redoing SRP.
+// Call this only after Login returns ErrDeviceApprovalRequired.
+func (a *Account) SubmitDeviceApprovalCode(ctx context.Context, code string) (LoginState, error) {
+	if strings.TrimSpace(code) == "" {
+		return LoggedOut, fmt.Errorf("verification code is required")
+	}
+	_, err := a.twoFA(ctx, http.MethodGet, "/grandslam/GsService2/validate", nil, http.Header{
+		"security-code": {code},
+		"Content-Type":  {"text/x-xml-plist"},
+		"Accept":        {"text/x-xml-plist"},
+	})
+	if err != nil {
+		return LoggedOut, err
+	}
+	return a.loginMobileMe(ctx)
 }
 
 func (a *Account) twoFA(ctx context.Context, method, path string, body any, extra http.Header) ([]byte, error) {
@@ -454,6 +472,7 @@ func (a *Account) twoFA(ctx context.Context, method, path string, body any, extr
 	}
 	defer response.Body.Close()
 	data := readLimit(response.Body)
+	debugf("2FA %s %s: HTTP %d", method, path, response.StatusCode)
 	if response.StatusCode >= 400 {
 		detail := strings.TrimSpace(string(data))
 		if detail == "" {
@@ -497,10 +516,16 @@ func (a *Account) loginMobileMe(ctx context.Context) (LoginState, error) {
 	}
 	delegates, _ := decoded["delegates"].(map[string]any)
 	mobile, _ := delegates["com.apple.mobileme"].(map[string]any)
+	debugf("MobileMe: HTTP %d top-status=%v mobileme-status=%v status-message=%q", response.StatusCode, decoded["status"], mobile["status"], statusMessage(decoded, mobile))
 	if status, ok := asInt(mobile["status"]); ok && status != 0 {
 		return Authenticated, fmt.Errorf("MobileMe login rejected (%d): %s", status, statusMessage(mobile, decoded))
 	}
 	if status, ok := asInt(decoded["status"]); ok && status != 0 {
+		if status == 1 {
+			msg := statusMessage(decoded, mobile)
+			// Apple is waiting for the user to approve the new-device sign-in notification.
+			return Authenticated, fmt.Errorf("%w: %s", ErrDeviceApprovalRequired, msg)
+		}
 		return Authenticated, fmt.Errorf("MobileMe login rejected (%d): %s", status, statusMessage(decoded, mobile))
 	}
 	service, _ := mobile["service-data"].(map[string]any)
